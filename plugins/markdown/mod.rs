@@ -53,6 +53,13 @@ fn from_text(text: &str) -> Document {
                 "Characters".into(),
                 text.graphemes(true).count().to_string(),
             ),
+            (
+                "Estimated tokens".into(),
+                format!(
+                    "{} (o200k_base)",
+                    tiktoken_rs::o200k_base_singleton().count_ordinary(text)
+                ),
+            ),
         ],
         preview: Preview::Markup(render(text)),
     }
@@ -303,6 +310,17 @@ fn render_events<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn estimates_tokens_from_source_including_markdown_delimiters() {
+        for (text, expected) in [("", "0"), ("\u{feff}# Hello world", "3")] {
+            let details: HashMap<_, _> = from_text(text).details.into_iter().collect();
+            assert_eq!(
+                details["Estimated tokens"],
+                format!("{expected} (o200k_base)")
+            );
+        }
+    }
 
     #[test]
     fn counts_source_words_and_graphemes_not_bytes() {

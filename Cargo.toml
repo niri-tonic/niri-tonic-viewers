@@ -8,6 +8,7 @@ description = "An extensible, two-pane document viewer for Niri"
 
 [dependencies]
 unicode-segmentation = "1.12"
+tiktoken-rs = "0.12"
 gtk = { package = "gtk4", version = "0.11", features = ["v4_12"] }
 serde = { version = "1", features = ["derive"] }
 serde_yaml_ng = "0.10"

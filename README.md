@@ -10,6 +10,8 @@ Visionneuse GTK4 pour le bureau Niri. L’aperçu occupe les deux tiers de la fe
 
 L’inspecteur indique également le chemin, le suffixe, le poids, la date de modification et les permissions Unix.
 
+Pour le Markdown, **ESTIMATED TOKENS** compte localement les tokens du texte source avec l’encodage `o200k_base`, balises Markdown comprises. Le total peut différer pour un modèle utilisant un autre encodage et ne comprend pas l’enveloppe d’un message de chat.
+
 Le [document de démonstration](docs/markdown.md) permet de tester les syntaxes et la navigation. Le moteur Rust `pulldown-cmark` reconnaît CommonMark et ses extensions modernes (y compris les alertes, listes de définitions, tâches, notes, exposants, indices et métadonnées). `syntect` et `two-face` colorent les blocs avec le thème Nord et les grammaires embarquées, sans service externe. Le HTML et les formules restent lisibles en source ; les images sont représentées par leur texte alternatif cliquable.
 
 ## Utilisation
