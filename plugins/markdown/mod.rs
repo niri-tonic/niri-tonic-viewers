@@ -6,18 +6,20 @@ use gtk::glib::markup_escape_text as esc;
 use pulldown_cmark::{
     BlockQuoteKind, CodeBlockKind, Event, LinkType, MetadataBlockKind, Options, Parser, Tag, TagEnd,
 };
-use std::{collections::HashMap, path::Path};
+use std::{collections::HashMap, ops::Range, path::Path};
 
 pub struct Article {
     pub markup: String,
     /// UTF-8 byte positions, as used by the GTK label's Pango layout.
     pub anchors: HashMap<String, usize>,
+    pub code_blocks: Vec<Range<usize>>,
 }
 
 #[derive(Default)]
 struct Run {
     markup: String,
     plain: String,
+    code_blocks: Vec<Range<usize>>,
 }
 impl Run {
     fn text(&mut self, s: &str) {
@@ -50,6 +52,7 @@ pub fn render(text: &str) -> Article {
     Article {
         markup: run.markup.trim_end().into(),
         anchors,
+        code_blocks: run.code_blocks,
     }
 }
 
@@ -103,9 +106,12 @@ fn render_events<'a>(
                         CodeBlockKind::Fenced(ref info) => info.as_ref(),
                         CodeBlockKind::Indented => "",
                     };
-                    out.markup.push_str("<span font_family=\"monospace\" background=\"#2e3440\">");
+                    let start = out.plain.len();
+                    let body = source.strip_suffix('\n').unwrap_or(&source);
+                    out.code_blocks.push(start..start + body.len());
+                    out.markup.push_str("<tt>");
                     out.formatted(&code::highlight(&source, lang), &source);
-                    out.markup.push_str("</span>");
+                    out.markup.push_str("</tt>");
                     out.text("\n");
                 }
                 Tag::Table(alignments) => table::render(&mut out, &alignments, events),

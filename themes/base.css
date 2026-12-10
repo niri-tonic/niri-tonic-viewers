@@ -5,6 +5,8 @@ window { background: @background@; color: @text@; }
 .path { font-family: monospace; }
 .muted { color: @muted@; }
 .article { padding: 20px; font-size: 1.08em; }
+.markdown-code-frame { background-color: @background@; border: 1px solid @border@; border-radius: @radius@px; }
+.app-content label.article:focus-visible { background-color: transparent; }
 .article link { color: @accent@; }
 .article link:visited { color: #b48ead; }
 .error { color: @danger@; }

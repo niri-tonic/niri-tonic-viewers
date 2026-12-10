@@ -19,6 +19,17 @@ fn widgets(root: gtk::Widget) -> Vec<gtk::Widget> {
 #[ignore = "requires a graphical GTK display"]
 fn windows_show_preview_and_file_details() {
     gtk::init().unwrap();
+    let style = gtk::CssProvider::new();
+    style.load_from_string(
+        &niri_tonic_viewer::theme::Theme::load("nord")
+            .unwrap()
+            .css(&Default::default()),
+    );
+    gtk::style_context_add_provider_for_display(
+        &gtk::gdk::Display::default().unwrap(),
+        &style,
+        gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+    );
     let app = gtk::Application::builder()
         .flags(gio::ApplicationFlags::NON_UNIQUE)
         .build();
@@ -70,6 +81,30 @@ fn windows_show_preview_and_file_details() {
                                     "Article never became scrollable"
                                 );
                                 continue;
+                            }
+                            let frames: Vec<_> = children
+                                .iter()
+                                .filter(|w| w.has_css_class("markdown-code-frame"))
+                                .collect();
+                            assert_eq!(frames.len(), 3);
+                            for (frame, snippet) in
+                                frames.iter().zip(["printf", "fmt.Println", "format!("])
+                            {
+                                let pos = article
+                                    .layout()
+                                    .index_to_pos(article.text().find(snippet).unwrap() as i32);
+                                let (x, y) = article.layout_offsets();
+                                let point = gtk::graphene::Point::new(
+                                    (x + pos.x() / gtk::pango::SCALE) as f32,
+                                    (y + pos.y() / gtk::pango::SCALE) as f32,
+                                );
+                                assert!(
+                                    frame
+                                        .compute_bounds(article)
+                                        .unwrap()
+                                        .contains_point(&point),
+                                    "Frame misses {snippet}"
+                                );
                             }
                             article.emit_by_name::<bool>("activate-link", &[&"#notes"]);
                             assert!(scroller.vadjustment().value() > 0.);
