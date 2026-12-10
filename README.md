@@ -28,10 +28,13 @@ cargo run --locked -- tests/fixtures/pages.pdf
 Avec [Task](https://taskfile.dev/) v3, `task check` lance les vérifications et `task build` compile en mode release. `task install` compile puis installe sous `~/.local` ; `task uninstall` retire les fichiers installés. Pour installer dans un répertoire de préparation, utiliser par exemple `DESTDIR="$PWD/stage" PREFIX=/usr task install`.
 
 Le test graphique facultatif s’exécute dans une session GTK avec `cargo test --locked --test window -- --ignored`. Il vérifie l’ouverture des trois formats, l’inspecteur et les proportions réelles des panneaux.
+Le test de sélection à la souris utilise un écran X11 isolé et `xdotool` : `GDK_BACKEND=x11 xvfb-run -a cargo test --locked --test drag -- --ignored`.
 
 Sans argument, ouvrir un fichier avec **Ctrl+O**. **Ctrl+W** ou **Échap** ferme la fenêtre. Plusieurs chemins en argument ouvrent plusieurs fenêtres. Après installation, la visionneuse est disponible dans « Ouvrir avec » pour les trois types MIME. Pour la choisir explicitement dans `niri-tonic-files`, ajouter par exemple `pdf: ["niri-tonic-viewer"]` sous `associations.extensions` dans sa configuration et placer le binaire dans le `PATH`.
 
-Dans un Markdown, **Find** (clic droit) ou **Ctrl+F** ouvre la recherche dans le texte affiché, tableaux et blocs de code compris. **Next** / **Previous** ou **Entrée** / **Maj+Entrée** parcourent les occurrences. **Ctrl+F**, **Échap** ou **×** ferme la recherche.
+Dans un Markdown, **View Source** (clic droit) ou **Ctrl+S** bascule entre le rendu et le Markdown source en lecture seule. La croix de la vue source revient au rendu. **Ctrl+A** sélectionne tout le document (une seconde pression désélectionne) ; **Ctrl+C** copie le Markdown original correspondant à la sélection, y compris si elle traverse un tableau.
+
+**Find** (clic droit) ou **Ctrl+F** ouvre ou ferme la recherche dans la vue active. **Ctrl+N** / **Ctrl+P** parcourent les occurrences suivantes / précédentes, également après fermeture de la recherche. Dans la popup, **Next** / **Previous** et **Entrée** / **Maj+Entrée** font de même. **Échap** ou **×** ferme la recherche. **Alt+F4** ou **Ctrl+Maj+Q** ferme la fenêtre du document.
 Pour déplacer la popup, faire glisser son titre **Find in document** avec le bouton gauche de la souris.
 
 ## Configuration et extensions

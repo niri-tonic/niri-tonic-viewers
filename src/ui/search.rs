@@ -6,6 +6,8 @@ pub(super) struct Search {
     action: gio::SimpleAction,
     dialog: glib::WeakRef<gtk::Window>,
     labels: RefCell<Vec<gtk::Label>>,
+    query: RefCell<String>,
+    matches: Rc<RefCell<Matches>>,
 }
 
 impl Search {
@@ -17,7 +19,28 @@ impl Search {
             action,
             dialog: Default::default(),
             labels: Default::default(),
+            query: Default::default(),
+            matches: Rc::new(RefCell::new(Matches {
+                empty_query: true,
+                ..Matches::default()
+            })),
         });
+        for (name, forward) in [("find-next", true), ("find-prev", false)] {
+            let navigate = gio::SimpleAction::new(name, None);
+            let weak = Rc::downgrade(&search);
+            navigate.connect_activate(move |_, _| {
+                if let Some(s) = weak.upgrade()
+                    && s.action.is_enabled()
+                {
+                    if s.query.borrow().is_empty() {
+                        s.action.activate(None);
+                    } else {
+                        s.matches.borrow_mut().step(forward);
+                    }
+                }
+            });
+            parent.add_action(&navigate);
+        }
         let weak = Rc::downgrade(&search);
         let parent = parent.downgrade();
         search.action.connect_activate(move |_, _| {
@@ -37,7 +60,20 @@ impl Search {
             dialog.close();
         }
         self.labels.replace(labels.to_vec());
-        self.action.set_enabled(!labels.is_empty());
+        self.clear_highlight();
+        self.query.borrow_mut().clear();
+        *self.matches.borrow_mut() = Matches {
+            empty_query: true,
+            ..Matches::default()
+        };
+        self.action.set_enabled(true);
+    }
+    pub fn unset_document(&self) {
+        self.set_document(&[]);
+        self.action.set_enabled(false);
+    }
+    pub fn clear_highlight(&self) {
+        self.matches.borrow_mut().unhighlight();
     }
 
     fn open(self: &Rc<Self>, parent: &gtk::ApplicationWindow) {
@@ -91,10 +127,9 @@ impl Search {
         body.append(&footer);
         dialog.set_child(Some(&body));
 
-        let matches = Rc::new(RefCell::new(Matches {
-            empty_query: true,
-            ..Matches::default()
-        }));
+        let matches = self.matches.clone();
+        entry.set_text(&self.query.borrow());
+        matches.borrow_mut().highlight();
         // The callbacks share the index; none holds a strong reference to its own button.
         let update = {
             let (matches, status, prev, next) = (
@@ -128,6 +163,7 @@ impl Search {
             let matches = matches.clone();
             move |e| {
                 if let Some(s) = search.upgrade() {
+                    s.query.replace(e.text().into());
                     matches.borrow_mut().query(&s.labels.borrow(), &e.text());
                     update();
                 }
@@ -148,14 +184,38 @@ impl Search {
         let keys = gtk::EventControllerKey::new();
         keys.set_propagation_phase(gtk::PropagationPhase::Capture);
         let weak = dialog.downgrade();
+        let parent = parent.downgrade();
         keys.connect_key_pressed(move |_, key, _, mods| {
+            let mods = mods.intersection(gtk::accelerator_get_default_mod_mask());
+            if key == gdk::Key::s && mods == gdk::ModifierType::CONTROL_MASK {
+                if let Some(w) = weak.upgrade() {
+                    w.close();
+                }
+                if let Some(w) = parent.upgrade() {
+                    let _ = gtk::prelude::WidgetExt::activate_action(&w, "doc.source", None);
+                }
+                return glib::Propagation::Stop;
+            }
+            if (key == gdk::Key::F4 && mods == gdk::ModifierType::ALT_MASK)
+                || (key.to_lower() == gdk::Key::q
+                    && mods == (gdk::ModifierType::CONTROL_MASK | gdk::ModifierType::SHIFT_MASK))
+            {
+                if let Some(w) = parent.upgrade() {
+                    w.close();
+                }
+                return glib::Propagation::Stop;
+            }
             if key == gdk::Key::Escape
                 || (key == gdk::Key::f && mods.contains(gdk::ModifierType::CONTROL_MASK))
             {
                 if let Some(w) = weak.upgrade() {
                     w.close();
                 }
-            } else if key == gdk::Key::Return && mods.contains(gdk::ModifierType::SHIFT_MASK) {
+            } else if key == gdk::Key::n && mods == gdk::ModifierType::CONTROL_MASK {
+                step(true);
+            } else if (key == gdk::Key::p && mods == gdk::ModifierType::CONTROL_MASK)
+                || (key == gdk::Key::Return && mods.contains(gdk::ModifierType::SHIFT_MASK))
+            {
                 step(false);
             } else {
                 return glib::Propagation::Proceed;
@@ -187,6 +247,7 @@ struct Matches {
     hits: Vec<(gtk::Label, Range<usize>)>,
     current: usize,
     empty_query: bool,
+    previous_paint: Option<(gtk::Label, Option<pango::AttrList>)>,
 }
 impl Matches {
     fn query(&mut self, labels: &[gtk::Label], query: &str) {
@@ -227,23 +288,26 @@ impl Matches {
         self.current = (self.current + if forward { 1 } else { n - 1 }) % n;
         self.highlight();
     }
-    fn unhighlight(&self) {
-        if let Some((label, _)) = self.hits.get(self.current) {
-            label.set_attributes(None);
+    fn unhighlight(&mut self) {
+        if let Some((label, original)) = self.previous_paint.take() {
+            label.set_attributes(original.as_ref());
         }
     }
-    fn highlight(&self) {
+    fn highlight(&mut self) {
+        self.unhighlight();
         let Some((label, range)) = self.hits.get(self.current) else {
             return;
         };
-        let attrs = pango::AttrList::new();
+        let original = label.attributes();
+        let attrs = original.as_ref().and_then(|a| a.copy()).unwrap_or_default();
+        self.previous_paint = Some((label.clone(), original));
         for mut attr in [
             pango::AttrColor::new_background(0xebeb, 0xcbcb, 0x8b8b),
             pango::AttrColor::new_foreground(0x2e2e, 0x3434, 0x4040),
         ] {
             attr.set_start_index(range.start as u32);
             attr.set_end_index(range.end as u32);
-            attrs.insert(attr);
+            attrs.change(attr);
         }
         label.set_attributes(Some(&attrs));
         let rect = label.layout().index_to_pos(range.start as i32);

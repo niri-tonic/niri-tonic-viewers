@@ -3,8 +3,8 @@ use gtk::{gdk, glib, prelude::*};
 /// Keep the same two read-only operations for document text and the page field.
 pub(super) fn attach<W: IsA<gtk::Widget> + Clone>(
     widget: &W,
-    selection: fn(&W) -> Option<String>,
-    select_all: fn(&W),
+    selection: impl Fn(&W) -> Option<String> + Clone + 'static,
+    select_all: impl Fn(&W) + Clone + 'static,
 ) {
     let weak = widget.downgrade();
     let show = move |x: i32, y: i32| {
@@ -29,12 +29,12 @@ pub(super) fn attach<W: IsA<gtk::Widget> + Clone>(
         let all = row(&rows, "Select All");
         let popup = menu.downgrade();
         let target = anchor.downgrade();
+        let select_all = select_all.clone();
         all.connect_clicked(move |_| {
             if let Some(p) = popup.upgrade() {
                 p.popdown();
             }
             if let Some(w) = target.upgrade() {
-                w.grab_focus();
                 select_all(&w);
             }
         });
@@ -49,6 +49,19 @@ pub(super) fn attach<W: IsA<gtk::Widget> + Clone>(
                 }
                 let find = find.clone();
                 glib::idle_add_local_once(move || find.activate(None));
+            });
+            let source = row(&rows, "View Source");
+            let popup = menu.downgrade();
+            let window = window.downgrade();
+            source.connect_clicked(move |_| {
+                if let Some(p) = popup.upgrade() {
+                    p.popdown();
+                }
+                if let Some(w) = window.upgrade() {
+                    glib::idle_add_local_once(move || {
+                        let _ = gtk::prelude::WidgetExt::activate_action(&w, "doc.source", None);
+                    });
+                }
             });
         }
         menu.set_child(Some(&rows));

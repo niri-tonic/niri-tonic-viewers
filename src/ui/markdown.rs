@@ -1,4 +1,4 @@
-use super::{Panes, article_frames, label, scroll};
+use super::{Panes, article_frames, scroll, selectable_label as label};
 use crate::viewers::markdown::{Article, BLOCK_GAP, BlockAction, Table};
 use gtk::{gio, glib, graphene, prelude::*};
 use pulldown_cmark::Alignment;
@@ -11,6 +11,7 @@ pub(super) fn page(doc: Article, file: &gio::File, ui: &Rc<Panes>) -> gtk::Widge
     page.set_valign(gtk::Align::Start);
     let pane = scroll(&page);
     let mut labels = Vec::new();
+    let mut offsets = Vec::new();
     let mut targets = HashMap::new();
     let (mut markup_start, mut plain_start) = (0, 0);
     enum Boundary<'a> {
@@ -76,11 +77,12 @@ pub(super) fn page(doc: Article, file: &gio::File, ui: &Rc<Panes>) -> gtk::Widge
             super::link_hint::attach(&prose, hints);
             parent.append(&section);
             labels.push(prose);
+            offsets.push(plain_start);
         }
         (markup_start, plain_start) = (markup_end, plain_end);
         match boundary {
             Boundary::Table(table) => {
-                parent.append(&grid(table, &doc.markup, &mut labels));
+                parent.append(&grid(table, &doc.markup, &mut labels, &mut offsets));
                 (markup_start, plain_start) = (table.markup.end, table.plain.end);
             }
             Boundary::Block(BlockAction::Rule) => {
@@ -103,8 +105,7 @@ pub(super) fn page(doc: Article, file: &gio::File, ui: &Rc<Panes>) -> gtk::Widge
     }
 
     let targets = Rc::new(targets);
-    ui.search.set_document(&labels);
-    for label in labels {
+    for label in &labels {
         let (targets, page, viewport, ui, base) = (
             targets.clone(),
             page.downgrade(),
@@ -145,10 +146,15 @@ pub(super) fn page(doc: Article, file: &gio::File, ui: &Rc<Panes>) -> gtk::Widge
             glib::Propagation::Stop
         });
     }
-    pane.upcast()
+    super::document::view(pane, labels, offsets, doc.source, doc.source_map, ui)
 }
 
-fn grid(table: &Table, markup: &str, labels: &mut Vec<gtk::Label>) -> gtk::Box {
+fn grid(
+    table: &Table,
+    markup: &str,
+    labels: &mut Vec<gtk::Label>,
+    offsets: &mut Vec<usize>,
+) -> gtk::Box {
     let grid = gtk::Grid::builder()
         .column_homogeneous(true)
         .hexpand(true)
@@ -197,6 +203,7 @@ fn grid(table: &Table, markup: &str, labels: &mut Vec<gtk::Label>) -> gtk::Box {
                 grid.attach(&cell, j as i32, i as i32, 1, 1);
             }
             labels.push(cell);
+            offsets.push(content.map_or(table.plain.end, |c| c.plain_start));
         }
     }
     // Very wide tables scroll locally, without widening the preview or inspector.

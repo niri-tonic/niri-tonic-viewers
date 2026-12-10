@@ -236,7 +236,7 @@ fn windows_show_preview_and_file_details() {
                             article.emit_by_name::<bool>("activate-link", &[&"#notes"]);
                             assert!(scroller.vadjustment().value() > 0.);
                         }
-                        verify_reader_menu(article);
+                        verify_reader_menu(article, file);
                     }
                     break;
                 }
@@ -279,7 +279,7 @@ fn verify_markdown_block_spacing() {
     );
 }
 
-fn verify_reader_menu(label: &gtk::Label) {
+fn verify_reader_menu(label: &gtk::Label, file: &str) {
     let controllers = label.observe_controllers();
     let click = (0..controllers.n_items())
         .filter_map(|i| controllers.item(i)?.downcast::<gtk::GestureClick>().ok())
@@ -291,16 +291,63 @@ fn verify_reader_menu(label: &gtk::Label) {
         .iter()
         .filter_map(|w| w.downcast_ref::<gtk::Button>())
         .collect();
-    assert_eq!(buttons.len(), 3);
+    assert_eq!(buttons.len(), 4);
     assert_eq!(buttons[0].label().as_deref(), Some("Copy"));
     assert_eq!(buttons[1].label().as_deref(), Some("Select All"));
     assert_eq!(buttons[2].label().as_deref(), Some("Find"));
+    assert_eq!(buttons[3].label().as_deref(), Some("View Source"));
     assert!(!children.iter().any(|w| w.is::<gtk::Separator>()));
     buttons[1].emit_clicked();
-    assert_eq!(
-        label.selection_bounds(),
-        Some((0, label.text().chars().count() as i32))
-    );
+    let win = label
+        .root()
+        .and_downcast::<gtk::ApplicationWindow>()
+        .unwrap();
+    let act = |name| gtk::prelude::WidgetExt::activate_action(&win, name, None).unwrap();
+    let copied = || {
+        glib::MainContext::default()
+            .block_on(label.clipboard().read_text_future())
+            .unwrap()
+            .unwrap()
+            .to_string()
+    };
+    let source = std::fs::read_to_string(file).unwrap();
+    act("doc.copy");
+    assert_eq!(copied(), source);
+    act("doc.select-all");
+    assert!(label.attributes().is_none());
+    click.emit_by_name::<()>("pressed", &[&1i32, &8f64, &8f64]);
+    widgets(label.clone().upcast())
+        .into_iter()
+        .filter_map(|w| w.downcast::<gtk::Button>().ok())
+        .find(|b| b.label().as_deref() == Some("View Source") && b.is_mapped())
+        .unwrap()
+        .emit_clicked();
+    let raw = widgets(win.clone().upcast())
+        .into_iter()
+        .filter_map(|w| w.downcast::<gtk::Label>().ok())
+        .find(|l| l.has_css_class("markdown-source"))
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while !raw.is_mapped() {
+        assert!(Instant::now() < deadline, "View Source did not open");
+        glib::MainContext::default().iteration(false);
+    }
+    assert_eq!(raw.text(), source);
+    raw.select_region(0, 6);
+    act("doc.copy");
+    assert_eq!(copied(), source.chars().take(6).collect::<String>());
+    act("doc.select-all");
+    act("doc.copy");
+    assert_eq!(copied(), source);
+    act("doc.select-all");
+    assert!(raw.selection_bounds().is_none());
+    widgets(win.clone().upcast())
+        .into_iter()
+        .filter_map(|w| w.downcast::<gtk::Button>().ok())
+        .find(|b| b.action_name().as_deref() == Some("doc.source"))
+        .unwrap()
+        .emit_clicked();
+    assert!(label.is_mapped());
 }
 
 fn verify_link_hint(label: &gtk::Label) {
@@ -370,6 +417,23 @@ fn verify_find(win: &gtk::Window) {
     };
     entry.set_text("nOtEs");
     assert_eq!(status.text(), "1 / 2");
+    let controllers = dialog.observe_controllers();
+    let keys = (0..controllers.n_items())
+        .filter_map(|i| {
+            controllers
+                .item(i)?
+                .downcast::<gtk::EventControllerKey>()
+                .ok()
+        })
+        .find(|k| k.propagation_phase() == gtk::PropagationPhase::Capture)
+        .unwrap();
+    for (key, expected) in [(gtk::gdk::Key::n, "2 / 2"), (gtk::gdk::Key::p, "1 / 2")] {
+        assert!(keys.emit_by_name::<bool>(
+            "key-pressed",
+            &[&key, &0u32, &gtk::gdk::ModifierType::CONTROL_MASK]
+        ));
+        assert_eq!(status.text(), expected);
+    }
     button("Previous").emit_clicked();
     assert_eq!(status.text(), "2 / 2");
     button("Next").emit_clicked();
@@ -388,4 +452,13 @@ fn verify_find(win: &gtk::Window) {
     action.activate(None);
     assert!(!dialog.is_visible());
     assert!(cell.attributes().is_none());
+    win.downcast_ref::<gtk::ApplicationWindow>()
+        .unwrap()
+        .lookup_action("find-next")
+        .unwrap()
+        .activate(None);
+    assert!(
+        cell.attributes().is_some(),
+        "Navigate the last query after closing Find"
+    );
 }

@@ -1,5 +1,6 @@
 use crate::viewers::{Details, Preview, Registry};
 mod article_frames;
+mod document;
 mod link_hint;
 mod markdown;
 mod search;
@@ -8,14 +9,7 @@ use gtk::{gdk, gio, glib, prelude::*};
 use std::{cell::Cell, os::unix::fs::MetadataExt, path::Path, rc::Rc};
 
 fn label(text: &str, class: &str) -> gtk::Label {
-    let label = gtk::Label::builder()
-        .label(text)
-        .css_classes([class])
-        .xalign(0.)
-        .wrap(true)
-        .wrap_mode(gtk::pango::WrapMode::WordChar)
-        .selectable(true)
-        .build();
+    let label = selectable_label(text, class);
     text_menu::attach(
         &label,
         |l| {
@@ -28,9 +22,22 @@ fn label(text: &str, class: &str) -> gtk::Label {
                     .collect(),
             )
         },
-        |l| l.select_region(0, -1),
+        |l| {
+            l.grab_focus();
+            l.select_region(0, -1)
+        },
     );
     label
+}
+fn selectable_label(text: &str, class: &str) -> gtk::Label {
+    gtk::Label::builder()
+        .label(text)
+        .css_classes([class])
+        .xalign(0.)
+        .wrap(true)
+        .wrap_mode(gtk::pango::WrapMode::WordChar)
+        .selectable(true)
+        .build()
 }
 fn scroll(child: &impl IsA<gtk::Widget>) -> gtk::ScrolledWindow {
     gtk::ScrolledWindow::builder()
@@ -87,8 +94,18 @@ impl Panes {
         }
         self.workspace.append(&widget);
     }
+    fn reset_document(&self) {
+        if let Some(window) = self
+            .workspace
+            .root()
+            .and_downcast::<gtk::ApplicationWindow>()
+        {
+            window.insert_action_group("doc", gio::ActionGroup::NONE);
+        }
+        self.search.unset_document();
+    }
     fn open(self: &Rc<Self>, file: gio::File) {
-        self.search.set_document(&[]);
+        self.reset_document();
         let id = self.request.get() + 1;
         self.request.set(id);
         while let Some(w) = self.sidebar.first_child() {
@@ -162,7 +179,10 @@ fn preview(content: Preview, file: &gio::File, ui: &Rc<Panes>) -> gtk::Widget {
                     let (start, end) = p.selection_bounds()?;
                     Some(p.chars(start, end).to_string())
                 },
-                |p| p.select_region(0, -1),
+                |p| {
+                    p.grab_focus();
+                    p.select_region(0, -1)
+                },
             );
             page.set_sensitive(count > 1);
             let status = label(&format!("/ {count}"), "muted");
@@ -236,6 +256,7 @@ pub fn window(app: &gtk::Application, registry: Rc<Registry>, initial: Option<gi
     grid.attach(&workspace, 0, 0, 2, 1);
     grid.attach(&right, 2, 0, 1, 1);
     window.set_child(Some(&grid));
+    document::keyboard(&window);
     let ui = Rc::new(Panes {
         workspace,
         sidebar,
@@ -269,7 +290,7 @@ pub fn window(app: &gtk::Application, registry: Rc<Registry>, initial: Option<gi
                 Ok(file) => panes.open(file),
                 Err(e) if e.matches(gtk::DialogError::Dismissed) => {}
                 Err(e) => {
-                    panes.search.set_document(&[]);
+                    panes.reset_document();
                     panes.show(message(&e.to_string(), "error"));
                 }
             }
