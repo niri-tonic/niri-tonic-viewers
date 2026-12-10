@@ -117,6 +117,45 @@ fn pointer_selection_copies_markdown_across_table_cells() {
             copied,
             &source[source.find("table can").unwrap()..source.find("中央").unwrap() + "中".len()]
         );
+        let details = find_label(window.upcast_ref(), "TYPE").unwrap();
+        let [x, y] = pos(&details, 0);
+        for native in [false, true] {
+            if native {
+                last.select_region(0, -1);
+            } else {
+                assert!(last.attributes().is_some() && first.attributes().is_some());
+            }
+            let (x, y) = (x.clone(), y.clone());
+            gio::spawn_blocking(move || {
+                assert!(
+                    Command::new("xdotool")
+                        .args([
+                            "search",
+                            "--onlyvisible",
+                            "--name",
+                            "^Niri Tonic Viewer$",
+                            "mousemove",
+                            "--window",
+                            "%1",
+                            &x,
+                            &y,
+                            "click",
+                            "1"
+                        ])
+                        .status()
+                        .unwrap()
+                        .success()
+                );
+            })
+            .await
+            .unwrap();
+            glib::timeout_future(Duration::from_millis(50)).await;
+            assert!(
+                last.selection_bounds().is_none()
+                    && last.attributes().is_none()
+                    && first.attributes().is_none()
+            );
+        }
         gio::spawn_blocking(|| {
             assert!(
                 Command::new("xdotool")

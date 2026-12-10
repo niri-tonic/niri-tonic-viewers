@@ -15,7 +15,7 @@ enum Selection {
     Drag(Range<usize>),
 }
 
-struct Document {
+pub(super) struct Document {
     source: String,
     map: SourceMap,
     labels: Vec<gtk::Label>,
@@ -24,6 +24,38 @@ struct Document {
     stack: gtk::Stack,
     search: Rc<Search>,
     selection: RefCell<Selection>,
+}
+
+pub(super) fn dismiss_on_click(window: &gtk::ApplicationWindow, ui: &Rc<Panes>) {
+    let press = gtk::GestureClick::builder()
+        .button(gdk::BUTTON_PRIMARY)
+        .build();
+    press.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let weak = Rc::downgrade(ui);
+    press.connect_pressed(move |gesture, _, x, y| {
+        let Some(window) = gesture.widget().and_downcast::<gtk::ApplicationWindow>() else {
+            return;
+        };
+        // A menu click must keep its selection until Copy has run.
+        if gesture.current_event().and_then(|e| e.surface()) != window.surface() {
+            return;
+        }
+        let Some(doc) = weak.upgrade().and_then(|ui| ui.document.borrow().upgrade()) else {
+            return;
+        };
+        if !matches!(*doc.selection.borrow(), Selection::Native) {
+            doc.clear();
+        } else {
+            let target = window.pick(x, y, gtk::PickFlags::DEFAULT);
+            for label in doc.labels.iter().chain([&doc.raw]) {
+                if label.selection_bounds().is_some() && target.as_ref() != Some(label.upcast_ref())
+                {
+                    label.select_region(0, 0);
+                }
+            }
+        }
+    });
+    window.add_controller(press);
 }
 
 pub(super) fn keyboard(window: &gtk::ApplicationWindow) {
@@ -84,20 +116,11 @@ pub(super) fn view(
     let raw = selectable_label(&source, "markdown-source");
     raw.set_valign(gtk::Align::Start);
     let body = gtk::Box::new(gtk::Orientation::Vertical, 8);
-    let bar = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    bar.append(
-        &gtk::Label::builder()
-            .label("Markdown source")
-            .xalign(0.)
-            .hexpand(true)
-            .css_classes(["category"])
-            .build(),
-    );
     let close = gtk::Button::from_icon_name("window-close-symbolic");
+    close.set_halign(gtk::Align::End);
     close.set_tooltip_text(Some("Close source view (Ctrl+S)"));
     close.set_action_name(Some("doc.source"));
-    bar.append(&close);
-    body.append(&bar);
+    body.append(&close);
     body.append(&scroll(&raw));
     stack.add_named(&body, Some("source"));
     stack.set_visible_child_name("rendered");
@@ -111,6 +134,7 @@ pub(super) fn view(
         search: ui.search.clone(),
         selection: Default::default(),
     });
+    ui.document.replace(Rc::downgrade(&doc));
     doc.search.set_document(&doc.labels);
     if doc.labels.is_empty() {
         let weak = Rc::downgrade(&doc);
@@ -363,9 +387,6 @@ impl Document {
             };
             let (x, y) = (f64::from(p.x()), f64::from(p.y()));
             if kind == ButtonPress {
-                if !matches!(*doc.selection.borrow(), Selection::Native) {
-                    doc.clear();
-                }
                 anchor.set(
                     pane.pick(x, y, gtk::PickFlags::DEFAULT)
                         .filter(|w| w.is::<gtk::Label>())

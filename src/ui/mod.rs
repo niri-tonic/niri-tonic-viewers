@@ -6,7 +6,12 @@ mod markdown;
 mod search;
 mod table_layout;
 use gtk::{gdk, gio, glib, prelude::*};
-use std::{cell::Cell, os::unix::fs::MetadataExt, path::Path, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    os::unix::fs::MetadataExt,
+    path::Path,
+    rc::{Rc, Weak},
+};
 
 fn label(text: &str, class: &str) -> gtk::Label {
     let label = selectable_label(text, class);
@@ -86,6 +91,7 @@ struct Panes {
     request: Cell<u64>,
     registry: Rc<Registry>,
     search: Rc<search::Search>,
+    document: RefCell<Weak<document::Document>>,
 }
 impl Panes {
     fn show(&self, widget: gtk::Widget) {
@@ -95,6 +101,7 @@ impl Panes {
         self.workspace.append(&widget);
     }
     fn reset_document(&self) {
+        self.document.take();
         if let Some(window) = self
             .workspace
             .root()
@@ -263,8 +270,10 @@ pub fn window(app: &gtk::Application, registry: Rc<Registry>, initial: Option<gi
         title,
         registry,
         search: search::Search::install(&window),
+        document: Default::default(),
         request: Cell::new(0),
     });
+    document::dismiss_on_click(&window, &ui);
     let filter = gtk::FileFilter::new();
     filter.set_name(Some("Supported files"));
     for ext in ui.registry.suffixes() {

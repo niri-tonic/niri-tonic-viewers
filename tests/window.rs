@@ -296,6 +296,7 @@ fn verify_reader_menu(label: &gtk::Label, file: &str) {
     assert_eq!(buttons[1].label().as_deref(), Some("Select All"));
     assert_eq!(buttons[2].label().as_deref(), Some("Find"));
     assert_eq!(buttons[3].label().as_deref(), Some("View Source"));
+    assert!(buttons.iter().all(|b| !b.has_focus()));
     assert!(!children.iter().any(|w| w.is::<gtk::Separator>()));
     buttons[1].emit_clicked();
     let win = label

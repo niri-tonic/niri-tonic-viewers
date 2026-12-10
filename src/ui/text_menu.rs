@@ -7,12 +7,13 @@ pub(super) fn attach<W: IsA<gtk::Widget> + Clone>(
     select_all: impl Fn(&W) + Clone + 'static,
 ) {
     let weak = widget.downgrade();
-    let show = move |x: i32, y: i32| {
+    let show = move |x: i32, y: i32, pointer: bool| {
         let Some(anchor) = weak.upgrade() else { return };
         let selected = selection(&anchor);
         let menu = gtk::Popover::builder().has_arrow(false).build();
         menu.add_css_class("text-menu");
         let rows = gtk::Box::new(gtk::Orientation::Vertical, 2);
+        rows.set_focusable(pointer);
         rows.set_width_request(230);
         let copy = row(&rows, "Copy");
         copy.set_sensitive(selected.is_some());
@@ -66,9 +67,18 @@ pub(super) fn attach<W: IsA<gtk::Widget> + Clone>(
         }
         menu.set_child(Some(&rows));
         menu.set_parent(&anchor);
-        menu.set_pointing_to(Some(&gdk::Rectangle::new(x, y, 1, 1)));
+        let gap = if pointer { 8 } else { 0 };
+        menu.set_pointing_to(Some(&gdk::Rectangle::new(
+            x - gap,
+            y - gap,
+            2 * gap + 1,
+            2 * gap + 1,
+        )));
         menu.connect_closed(|p| p.unparent());
         menu.popup();
+        if pointer {
+            rows.grab_focus();
+        }
     };
     let click = gtk::GestureClick::builder()
         .button(gdk::BUTTON_SECONDARY)
@@ -77,7 +87,7 @@ pub(super) fn attach<W: IsA<gtk::Widget> + Clone>(
     let pointer = show.clone();
     click.connect_pressed(move |gesture, _, x, y| {
         gesture.set_state(gtk::EventSequenceState::Claimed);
-        pointer(x as i32, y as i32);
+        pointer(x as i32, y as i32, true);
     });
     widget.add_controller(click);
     let hold = gtk::GestureLongPress::new();
@@ -86,7 +96,7 @@ pub(super) fn attach<W: IsA<gtk::Widget> + Clone>(
     let touch = show.clone();
     hold.connect_pressed(move |gesture, x, y| {
         gesture.set_state(gtk::EventSequenceState::Claimed);
-        touch(x as i32, y as i32);
+        touch(x as i32, y as i32, true);
     });
     widget.add_controller(hold);
     let keys = gtk::EventControllerKey::new();
@@ -95,7 +105,7 @@ pub(super) fn attach<W: IsA<gtk::Widget> + Clone>(
         if key == gdk::Key::Menu
             || (key == gdk::Key::F10 && mods.contains(gdk::ModifierType::SHIFT_MASK))
         {
-            show(8, 8);
+            show(8, 8, false);
             glib::Propagation::Stop
         } else {
             glib::Propagation::Proceed
