@@ -4,7 +4,7 @@
 
 Les [liens vers le Web](https://www.nordtheme.com/) sont en bleu glacier.
 Un [chemin relatif](../README.md) ouvre le document dans la visionneuse.
-Le texte reste sélectionnable, y compris dans le code.
+Les fragments comme `toto` et les formules comme $E = mc^2$ ont un petit cadre dans la phrase, comme dans les cellules du tableau. Leur texte reste sélectionnable.
 
 ## Blocs de code {#code}
 

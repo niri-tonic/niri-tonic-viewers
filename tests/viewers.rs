@@ -67,6 +67,31 @@ fn markdown_code_uses_language_grammars_without_changing_source() {
 }
 
 #[test]
+fn inline_badges_follow_rendered_utf8_text_in_prose_and_cells() {
+    let doc = markdown::render(
+        "Été : `x<&` et $a+b$.\n\n| Valeur |\n| --- |\n| café `α` et $β$ |\n\nAprès : `z`",
+    );
+    let (_, plain, _) = pango::parse_markup(&doc.markup, '\0').unwrap();
+    assert_eq!(
+        doc.inline_code
+            .iter()
+            .map(|r| &plain[r.clone()])
+            .collect::<Vec<_>>(),
+        ["x<&", "a+b", "z"]
+    );
+    let cell = &doc.tables[0].rows[1][0];
+    let (_, text, _) = pango::parse_markup(&doc.markup[cell.markup.clone()], '\0').unwrap();
+    assert_eq!(text, "café α et β");
+    assert_eq!(
+        cell.inline_code
+            .iter()
+            .map(|r| &text[r.clone()])
+            .collect::<Vec<_>>(),
+        ["α", "β"]
+    );
+}
+
+#[test]
 fn markdown_extensions_preserve_links_and_anchor_destinations() {
     let doc = markdown::render(include_str!("../docs/markdown.md"));
     for id in ["code", "notes", "tableau", "fn-nord"] {

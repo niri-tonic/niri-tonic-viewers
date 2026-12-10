@@ -2,7 +2,7 @@ use super::{Panes, article_frames, label, scroll};
 use crate::viewers::markdown::{Article, BLOCK_GAP, Table};
 use gtk::{gio, glib, graphene, prelude::*};
 use pulldown_cmark::Alignment;
-use std::{collections::HashMap, ops::Range, rc::Rc};
+use std::{collections::HashMap, rc::Rc};
 
 pub(super) fn page(doc: Article, file: &gio::File, ui: &Rc<Panes>) -> gtk::Widget {
     let page = gtk::Box::new(gtk::Orientation::Vertical, BLOCK_GAP);
@@ -33,6 +33,13 @@ pub(super) fn page(doc: Article, file: &gio::File, ui: &Rc<Panes>) -> gtk::Widge
                 }
             }
             let section = article_frames::page(&prose, blocks);
+            let inline = doc
+                .inline_code
+                .iter()
+                .filter(|r| r.start >= plain_start && r.end <= plain_end)
+                .map(|r| r.start - plain_start..r.end - plain_start)
+                .collect();
+            article_frames::add_inline(&section, &prose, inline);
             section.set_halign(gtk::Align::Center);
             page.append(&section);
             labels.push(prose);
@@ -112,8 +119,10 @@ fn grid(table: &Table, markup: &str, labels: &mut Vec<gtk::Label>) -> gtk::Scrol
             let cell = label("", "markdown-cell");
             // Keep the label's own padding even when another cell wraps.
             cell.set_valign(gtk::Align::Center);
-            let range = row.get(j).cloned().unwrap_or(Range::default());
-            cell.set_markup(&markup[range]);
+            let content = row.get(j);
+            if let Some(content) = content {
+                cell.set_markup(&markup[content.markup.clone()]);
+            }
             if i == 0 {
                 cell.add_css_class("heading");
             }
@@ -126,7 +135,14 @@ fn grid(table: &Table, markup: &str, labels: &mut Vec<gtk::Label>) -> gtk::Scrol
             cell.set_justify(justify);
             cell.set_max_width_chars(24);
             cell.set_width_request(64);
-            grid.attach(&cell, j as i32, i as i32, 1, 1);
+            if let Some(content) = content.filter(|c| !c.inline_code.is_empty()) {
+                let overlay = gtk::Overlay::new();
+                overlay.set_child(Some(&cell));
+                article_frames::add_inline(&overlay, &cell, content.inline_code.clone());
+                grid.attach(&overlay, j as i32, i as i32, 1, 1);
+            } else {
+                grid.attach(&cell, j as i32, i as i32, 1, 1);
+            }
             labels.push(cell);
         }
     }

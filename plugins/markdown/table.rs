@@ -2,10 +2,15 @@ use super::{Run, render_events};
 use pulldown_cmark::{Alignment, Event, Tag, TagEnd};
 use std::ops::Range;
 
+pub struct Cell {
+    pub markup: Range<usize>,
+    pub inline_code: Vec<Range<usize>>,
+}
+
 pub struct Table {
     pub columns: Vec<Alignment>,
     /// Cell ranges in the article markup. Text remains available as TSV for copying.
-    pub rows: Vec<Vec<Range<usize>>>,
+    pub rows: Vec<Vec<Cell>>,
     pub markup: Range<usize>,
     pub plain: Range<usize>,
 }
@@ -17,7 +22,7 @@ pub(super) fn render<'a>(
 ) {
     let markup = out.markup.len();
     let plain = out.plain.len();
-    let mut rows = Vec::<Vec<Range<usize>>>::new();
+    let mut rows = Vec::<Vec<Cell>>::new();
     while let Some(event) = events.next() {
         match event {
             Event::Start(Tag::TableHead | Tag::TableRow) => rows.push(Vec::new()),
@@ -32,7 +37,10 @@ pub(super) fn render<'a>(
                     }
                     let start = out.markup.len();
                     out.formatted(&cell.markup, &cell.plain);
-                    row.push(start..out.markup.len());
+                    row.push(Cell {
+                        markup: start..out.markup.len(),
+                        inline_code: cell.inline_code,
+                    });
                 }
             }
             Event::End(TagEnd::TableHead | TagEnd::TableRow) => out.text("\n"),

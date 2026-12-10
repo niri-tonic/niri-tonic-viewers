@@ -18,6 +18,7 @@ pub struct Article {
     /// UTF-8 byte positions, as used by the GTK label's Pango layout.
     pub anchors: HashMap<String, usize>,
     pub code_blocks: Vec<Range<usize>>,
+    pub inline_code: Vec<Range<usize>>,
     pub tables: Vec<Table>,
 }
 
@@ -26,6 +27,7 @@ struct Run {
     markup: String,
     plain: String,
     code_blocks: Vec<Range<usize>>,
+    inline_code: Vec<Range<usize>>,
     tables: Vec<Table>,
     pending_breaks: u8,
 }
@@ -112,6 +114,7 @@ pub fn render(text: &str) -> Article {
         markup: run.markup,
         anchors,
         code_blocks: run.code_blocks,
+        inline_code: run.inline_code,
         tables: run.tables,
     }
 }
@@ -134,13 +137,17 @@ fn render_events<'a>(
         }
         match event {
             Event::Text(s) | Event::Html(s) | Event::InlineHtml(s) => out.text(&s),
-            Event::Code(s) | Event::InlineMath(s) => out.formatted(
-                &format!(
-                    "<span font_family=\"monospace\" foreground=\"#ebcb8b\" background=\"#2e3440\">{}</span>",
-                    esc(&s)
-                ),
-                &s,
-            ),
+            Event::Code(s) | Event::InlineMath(s) => {
+                let start = out.plain.len();
+                out.formatted(
+                    &format!(
+                        "<span font_family=\"monospace\" foreground=\"#ebcb8b\">{}</span>",
+                        esc(&s)
+                    ),
+                    &s,
+                );
+                out.inline_code.push(start..out.plain.len());
+            }
             Event::DisplayMath(s) => {
                 out.markup.push_str("<tt>");
                 out.text(&s);
@@ -150,14 +157,20 @@ fn render_events<'a>(
             Event::FootnoteReference(id) => {
                 let text = format!("[{id}]");
                 if links.is_empty() {
-                    out.formatted(&format!("<sup><a href=\"#fn-{}\">{}</a></sup>", esc(&id), esc(&text)), &text);
+                    out.formatted(
+                        &format!("<sup><a href=\"#fn-{}\">{}</a></sup>", esc(&id), esc(&text)),
+                        &text,
+                    );
                 } else {
                     out.formatted(&format!("<sup>{}</sup>", esc(&text)), &text);
                 }
             }
             Event::SoftBreak => out.text(" "),
             Event::HardBreak => out.text("\n"),
-            Event::Rule => { out.text("────────────"); out.separate(2); }
+            Event::Rule => {
+                out.text("────────────");
+                out.separate(2);
+            }
             Event::TaskListMarker(done) => out.text(if done { "☑ " } else { "☐ " }),
             Event::Start(tag) => match tag {
                 Tag::CodeBlock(kind) => {
@@ -183,9 +196,14 @@ fn render_events<'a>(
                 }
                 Tag::Table(alignments) => {
                     // Each prose section around a widget must be valid GTK markup.
-                    for _ in &quotes { out.markup.push_str("</span>"); }
+                    for _ in &quotes {
+                        out.markup.push_str("</span>");
+                    }
                     table::render(&mut out, alignments, events);
-                    for color in &quotes { out.markup.push_str(&format!("<span foreground=\"{color}\">")); }
+                    for color in &quotes {
+                        out.markup
+                            .push_str(&format!("<span foreground=\"{color}\">"));
+                    }
                 }
                 Tag::Heading { level, id, .. } => {
                     heading = Some((id, out.plain.len()));
@@ -197,8 +215,9 @@ fn render_events<'a>(
                         ("medium", "#a3be8c"),
                         ("medium", "#d8dee9"),
                     ][level as usize - 1];
-                    out.markup
-                        .push_str(&format!("<span size=\"{size}\" foreground=\"{color}\" weight=\"bold\">"));
+                    out.markup.push_str(&format!(
+                        "<span size=\"{size}\" foreground=\"{color}\" weight=\"bold\">"
+                    ));
                 }
                 Tag::Strong => out.markup.push_str("<b>"),
                 Tag::Emphasis => out.markup.push_str("<i>"),
@@ -241,7 +260,8 @@ fn render_events<'a>(
                         Some(BlockQuoteKind::Warning) => ("WARNING", "#ebcb8b"),
                         Some(BlockQuoteKind::Caution) => ("CAUTION", "#bf616a"),
                     };
-                    out.markup.push_str(&format!("<span foreground=\"{color}\">"));
+                    out.markup
+                        .push_str(&format!("<span foreground=\"{color}\">"));
                     quotes.push(color);
                     out.text("│  ");
                     if !name.is_empty() {
@@ -271,13 +291,19 @@ fn render_events<'a>(
                 Tag::DefinitionListTitle => out.markup.push_str("<b>"),
                 Tag::DefinitionListDefinition => out.text("    "),
                 Tag::MetadataBlock(kind) => {
-                    out.markup.push_str("<span font_family=\"monospace\" foreground=\"#8fbcbb\">");
+                    out.markup
+                        .push_str("<span font_family=\"monospace\" foreground=\"#8fbcbb\">");
                     out.text(match kind {
                         MetadataBlockKind::YamlStyle => "---\n",
                         MetadataBlockKind::PlusesStyle => "+++\n",
                     });
                 }
-                Tag::Paragraph | Tag::HtmlBlock | Tag::DefinitionList | Tag::TableHead | Tag::TableRow | Tag::TableCell => {}
+                Tag::Paragraph
+                | Tag::HtmlBlock
+                | Tag::DefinitionList
+                | Tag::TableHead
+                | Tag::TableRow
+                | Tag::TableCell => {}
             },
             Event::End(tag) => match tag {
                 TagEnd::Paragraph | TagEnd::DefinitionList | TagEnd::HtmlBlock => out.separate(2),
@@ -342,7 +368,11 @@ fn render_events<'a>(
                     out.markup.push_str("</span>");
                     out.separate(2);
                 }
-                TagEnd::Table | TagEnd::TableHead | TagEnd::TableCell | TagEnd::TableRow | TagEnd::CodeBlock => {}
+                TagEnd::Table
+                | TagEnd::TableHead
+                | TagEnd::TableCell
+                | TagEnd::TableRow
+                | TagEnd::CodeBlock => {}
             },
         }
     }
