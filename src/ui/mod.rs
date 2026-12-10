@@ -47,6 +47,8 @@ fn selectable_label(text: &str, class: &str) -> gtk::Label {
 fn scroll(child: &impl IsA<gtk::Widget>) -> gtk::ScrolledWindow {
     gtk::ScrolledWindow::builder()
         .child(child)
+        .css_classes(["reader-scroll"])
+        .overlay_scrolling(false)
         .vexpand(true)
         .hscrollbar_policy(gtk::PolicyType::Never)
         .build()

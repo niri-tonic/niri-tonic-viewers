@@ -118,6 +118,16 @@ fn windows_show_preview_and_file_details() {
                                 .filter(|w| w.has_css_class("markdown-code-frame"))
                                 .collect();
                             assert_eq!(frames.len(), 3);
+                            let bar = scroller.vscrollbar();
+                            assert!(bar.is_mapped());
+                            let left = bar.compute_bounds(area).unwrap().x();
+                            for frame in &frames {
+                                let bounds = frame.compute_bounds(area).unwrap();
+                                assert!(
+                                    bounds.x() + bounds.width() < left,
+                                    "Scrollbar overlaps code"
+                                );
+                            }
                             let rule = children
                                 .iter()
                                 .find(|w| w.has_css_class("markdown-rule"))

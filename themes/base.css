@@ -44,6 +44,25 @@ button:disabled { opacity: 0.45; }
 }
 .close-control:hover { background: @danger@; }
 scrolledwindow { border: none; }
+.reader-scroll > scrollbar.vertical,
+.reader-scroll > scrollbar.vertical range,
+.reader-scroll > scrollbar.vertical trough {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+.reader-scroll > scrollbar.vertical { padding: 2px 2px 2px 8px; }
+.reader-scroll > scrollbar.vertical slider {
+  min-width: 6px;
+  min-height: 28px;
+  background: @border@;
+  border: none;
+  border-radius: 6px;
+  box-shadow: none;
+  transition: background-color 120ms ease-out;
+}
+.reader-scroll > scrollbar.vertical:hover slider { background: @focus@; }
+.reader-scroll > scrollbar.vertical slider:active { background: @accent@; }
 popover.text-menu > contents { background: @raised@; color: @text@; border: none; box-shadow: none; border-radius: @radius@px; padding: @spacing@px; }
 popover.text-menu button { background: transparent; color: @text@; border: none; transition: none; }
 popover.text-menu button:hover, popover.text-menu button:focus-visible { background: @background@; }
