@@ -1,12 +1,14 @@
 use super::{Panes, search::Target, text_menu};
 use crate::{
     pages::{PageText, Pages},
+    text_stats::TextStats,
     viewers::PageLoader,
 };
 use gtk::{gdk, gio, glib, graphene, prelude::*};
 use std::{
     borrow::Cow,
     cell::{Cell, RefCell},
+    collections::HashMap,
     ops::Range,
     rc::{Rc, Weak},
     sync::Arc,
@@ -46,6 +48,9 @@ struct Reader {
     next: gtk::Button,
     status: gtk::Label,
     percent: gtk::Label,
+    stats_values: [gtk::Label; 4],
+    stats_cache: RefCell<HashMap<usize, Option<TextStats>>>,
+
 }
 
 #[derive(Default)]
@@ -184,6 +189,8 @@ pub(super) fn page(book: Pages, ui: &Rc<Panes>) -> gtk::Widget {
         next,
         status,
         percent,
+        stats_values: TextStats::FIELDS.map(|key| ui.add_detail(key, "…")),
+        stats_cache: Default::default(),
     });
     reader.resize();
     reader.controls();
@@ -231,6 +238,7 @@ pub(super) fn page(book: Pages, ui: &Rc<Panes>) -> gtk::Widget {
             }
         }
         reader.refresh();
+        reader.update_stats();
     });
     root.upcast()
 }
@@ -245,6 +253,49 @@ impl Reader {
             .set_content_height((h * scale).round().max(1.) as i32);
         self.percent.set_text(&format!("{} %", self.zoom.get()));
         self.canvas.queue_draw();
+    }
+    fn update_stats(self: &Rc<Self>) {
+        let n = self.current.get();
+        let display = |values: [String; 4]| {
+            for (label, value) in self.stats_values.iter().zip(values) {
+                label.set_text(&value);
+            }
+        };
+        if let Some(Some(stats)) = self.stats_cache.borrow().get(&n) {
+            display(stats.values());
+            return;
+        }
+        let placeholder = if self.text_error.borrow().is_some() {
+            "—"
+        } else {
+            "…"
+        };
+        display(std::array::from_fn(|_| placeholder.into()));
+        let Some(pages) = self.text.borrow().clone() else {
+            return;
+        };
+        if self.stats_cache.borrow_mut().insert(n, None).is_some() {
+            return;
+        }
+        let weak = Rc::downgrade(self);
+        glib::spawn_future_local(async move {
+            let result = gio::spawn_blocking(move || TextStats::count(&pages[n].text)).await;
+            if let Some(s) = weak.upgrade() {
+                if let Ok(stats) = result {
+                    s.stats_cache.borrow_mut().insert(n, Some(stats));
+                    if s.current.get() == n {
+                        s.update_stats();
+                    }
+                } else {
+                    s.stats_cache.borrow_mut().remove(&n);
+                    if s.current.get() == n {
+                        for l in &s.stats_values {
+                            l.set_text("—");
+                        }
+                    }
+                }
+            }
+        });
     }
     fn refresh(&self) {
         let n = self.current.get();
@@ -336,6 +387,7 @@ impl Reader {
         self.scroll.hadjustment().set_value(0.);
         self.resize();
         self.refresh();
+        self.update_stats();
         self.render();
     }
     fn render(self: &Rc<Self>) {

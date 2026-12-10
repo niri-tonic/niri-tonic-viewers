@@ -194,17 +194,18 @@ fn pdf_loads_the_requested_page() {
 #[test]
 fn pdf_text_positions_follow_crop_and_rotation() {
     let doc = niri_tonic_viewer::viewers::pdf::open(Path::new("tests/fixtures/text.pdf")).unwrap();
+    assert!(!doc.details.iter().any(|(key, _)| key == "Title"));
     let Preview::Pages(book) = doc.preview else {
         panic!("expected PDF");
     };
     assert_eq!(book.sizes, [(320., 420.), (420., 320.)]);
     let pages = (book.index)().unwrap();
     assert_eq!(pages[0].text, "Nord first page");
-    assert_eq!(pages[1].text, "Nord second page");
+    assert_eq!(pages[1].text, "Nord second page\nMore text here.");
     for (p, (width, height)) in pages.iter().zip(book.sizes) {
         let [x, y, w, h] = p.words[0].bounds;
         assert!(x + w <= width && y + h <= height);
         assert_eq!(p.hit(x + w / 2., y + h / 2., false), Some(0));
-        assert_eq!(&p.text[p.word_span(2, 0)], p.text);
+        assert_eq!(&p.text[p.word_span(2, 0)], p.text.lines().next().unwrap());
     }
 }

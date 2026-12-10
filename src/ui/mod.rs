@@ -97,6 +97,14 @@ struct Panes {
     document: RefCell<Weak<document::Document>>,
 }
 impl Panes {
+    fn add_detail(&self, key: &str, value: &str) -> gtk::Label {
+        let group = gtk::Box::new(gtk::Orientation::Vertical, 4);
+        group.append(&label(&key.to_uppercase(), "category"));
+        let value = label(value, if key == "Path" { "path" } else { "muted" });
+        group.append(&value);
+        self.sidebar.append(&group);
+        value
+    }
     fn show(&self, widget: gtk::Widget) {
         if let Some(old) = self.workspace.first_child() {
             self.workspace.remove(&old);
@@ -150,20 +158,17 @@ impl Panes {
                 return;
             };
             let (mut fields, doc) = result.unwrap_or_else(|e| (vec![], Err(e)));
-            let widget = match doc {
-                Ok(doc) => {
-                    fields.extend(doc.details);
-                    preview(doc.preview, &file, &ui)
-                }
-                Err(e) => message(&e, "error"),
-            };
-            ui.show(widget);
+            let content = doc.map(|doc| {
+                fields.extend(doc.details);
+                doc.preview
+            });
             for (key, value) in fields {
-                let group = gtk::Box::new(gtk::Orientation::Vertical, 4);
-                group.append(&label(&key.to_uppercase(), "category"));
-                group.append(&label(&value, if key == "Path" { "path" } else { "muted" }));
-                ui.sidebar.append(&group);
+                ui.add_detail(&key, &value);
             }
+            ui.show(match content {
+                Ok(p) => preview(p, &file, &ui),
+                Err(e) => message(&e, "error"),
+            });
         });
     }
 }

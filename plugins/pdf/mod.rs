@@ -63,7 +63,7 @@ pub fn open(path: &Path) -> Result<Document> {
             std::mem::swap(w, h);
         }
     }
-    let mut details: super::Details = ["Pages", "Title", "Author", "PDF version"]
+    let mut details: super::Details = ["Pages", "Author", "PDF version"]
         .into_iter()
         .filter_map(|key| Some((key.into(), fields.get(key)?.to_string())))
         .collect();

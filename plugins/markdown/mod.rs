@@ -10,12 +10,12 @@ pub const CODE_INSET: i32 = 6;
 const CODE_FONT: &str = "Geist Mono,monospace";
 
 use super::{Document, Preview, Result};
+use crate::text_stats::TextStats;
 use gtk::glib::markup_escape_text as esc;
 use pulldown_cmark::{
     BlockQuoteKind, CodeBlockKind, Event, LinkType, MetadataBlockKind, Options, Parser, Tag, TagEnd,
 };
 use std::{collections::HashMap, ops::Range, path::Path};
-use unicode_segmentation::UnicodeSegmentation;
 
 pub struct Article {
     pub source: String,
@@ -147,23 +147,15 @@ pub fn open(path: &Path) -> Result<Document> {
 
 fn from_text(source: &str) -> Document {
     let text = source.strip_prefix('\u{feff}').unwrap_or(source);
+    let mut details = vec![("Encoding".into(), "UTF-8".into())];
+    details.extend(
+        TextStats::FIELDS
+            .into_iter()
+            .zip(TextStats::count(text).values())
+            .map(|(k, v)| (k.into(), v)),
+    );
     Document {
-        details: vec![
-            ("Encoding".into(), "UTF-8".into()),
-            ("Lines".into(), text.lines().count().to_string()),
-            ("Words".into(), text.unicode_words().count().to_string()),
-            (
-                "Characters".into(),
-                text.graphemes(true).count().to_string(),
-            ),
-            (
-                "Estimated tokens".into(),
-                format!(
-                    "{} (o200k_base)",
-                    tiktoken_rs::o200k_base_singleton().count_ordinary(text)
-                ),
-            ),
-        ],
+        details,
         preview: Preview::Markup(Box::new(render(source))),
     }
 }

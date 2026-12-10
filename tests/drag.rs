@@ -386,7 +386,7 @@ fn verify_pdf_drag(app: &gtk::Application) {
         glib::timeout_future(Duration::from_millis(80)).await;
         assert_eq!(
             w.clipboard().read_text_future().await.unwrap().unwrap(),
-            "Nord first page\n\nNord second page"
+            "Nord first page\n\nNord second page\nMore text here."
         );
     });
     w.close();
