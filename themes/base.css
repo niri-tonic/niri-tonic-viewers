@@ -44,6 +44,12 @@ button:disabled { opacity: 0.45; }
 }
 .close-control:hover { background: @danger@; }
 scrolledwindow { border: none; }
+.reader-scroll > overshoot.top, .reader-scroll > overshoot.bottom,
+.reader-scroll > undershoot.top, .reader-scroll > undershoot.bottom {
+  background: none;
+  border: none;
+  box-shadow: none;
+}
 .reader-scroll > scrollbar.vertical,
 .reader-scroll > scrollbar.vertical range,
 .reader-scroll > scrollbar.vertical trough {
