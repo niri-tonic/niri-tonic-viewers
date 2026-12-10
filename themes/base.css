@@ -11,7 +11,8 @@ window { background: @background@; color: @text@; }
 .markdown-table-row.header { background-color: @background@; border-top-width: 1px; border-top-left-radius: @radius@px; border-top-right-radius: @radius@px; }
 .markdown-table-row.last { border-bottom-left-radius: @radius@px; border-bottom-right-radius: @radius@px; }
 .markdown-cell { padding: 6px 8px; margin-bottom: 1px; } /* Leave the row's bottom border outside the padding. */
-.markdown-cell.heading { margin-top: 1px; font-weight: bold; color: @text@; }
+/* Shift the bold text down one pixel without changing the header height. */
+.markdown-cell.heading { margin-top: 1px; padding: 7px 8px 5px; font-weight: bold; color: @text@; }
 .app-content label.article:focus-visible { background-color: transparent; }
 .article link { color: @accent@; }
 .article link:visited { color: #b48ead; }
