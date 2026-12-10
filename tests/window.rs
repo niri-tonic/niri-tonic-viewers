@@ -48,6 +48,15 @@ fn windows_show_preview_and_file_details() {
                 if side.width() > 0
                     && (1.9..2.2).contains(&(area.width() as f64 / side.width() as f64))
                 {
+                    if file == "README.md" {
+                        let article = children
+                            .iter()
+                            .find(|w| w.has_css_class("article"))
+                            .unwrap()
+                            .downcast_ref::<gtk::Label>()
+                            .unwrap();
+                        verify_reader_menu(article);
+                    }
                     break;
                 }
             }
@@ -59,4 +68,27 @@ fn windows_show_preview_and_file_details() {
         }
         win.close();
     }
+}
+
+fn verify_reader_menu(label: &gtk::Label) {
+    let controllers = label.observe_controllers();
+    let click = (0..controllers.n_items())
+        .filter_map(|i| controllers.item(i)?.downcast::<gtk::GestureClick>().ok())
+        .find(|g| g.button() == 3 && g.propagation_phase() == gtk::PropagationPhase::Capture)
+        .unwrap();
+    click.emit_by_name::<()>("pressed", &[&1i32, &8f64, &8f64]);
+    let children = widgets(label.clone().upcast());
+    let buttons: Vec<_> = children
+        .iter()
+        .filter_map(|w| w.downcast_ref::<gtk::Button>())
+        .collect();
+    assert_eq!(buttons.len(), 2);
+    assert_eq!(buttons[0].label().as_deref(), Some("Copy"));
+    assert_eq!(buttons[1].label().as_deref(), Some("Select All"));
+    assert!(!children.iter().any(|w| w.is::<gtk::Separator>()));
+    buttons[1].emit_clicked();
+    assert_eq!(
+        label.selection_bounds(),
+        Some((0, label.text().chars().count() as i32))
+    );
 }

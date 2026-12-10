@@ -3,14 +3,29 @@ use gtk::{gdk, gio, glib, prelude::*};
 use std::{cell::Cell, os::unix::fs::MetadataExt, path::Path, rc::Rc};
 
 fn label(text: &str, class: &str) -> gtk::Label {
-    gtk::Label::builder()
+    let label = gtk::Label::builder()
         .label(text)
         .css_classes([class])
         .xalign(0.)
         .wrap(true)
         .wrap_mode(gtk::pango::WrapMode::WordChar)
         .selectable(true)
-        .build()
+        .build();
+    text_menu::attach(
+        &label,
+        |l| {
+            let (start, end) = l.selection_bounds()?;
+            Some(
+                l.text()
+                    .chars()
+                    .skip(start as usize)
+                    .take((end - start) as usize)
+                    .collect(),
+            )
+        },
+        |l| l.select_region(0, -1),
+    );
+    label
 }
 fn scroll(child: &impl IsA<gtk::Widget>) -> gtk::ScrolledWindow {
     gtk::ScrolledWindow::builder()
@@ -141,6 +156,14 @@ fn preview(content: Preview) -> gtk::Widget {
             let bar = gtk::Box::new(gtk::Orientation::Horizontal, 8);
             bar.set_halign(gtk::Align::Center);
             let page = gtk::SpinButton::with_range(1., count.max(2) as f64, 1.);
+            text_menu::attach(
+                &page,
+                |p| {
+                    let (start, end) = p.selection_bounds()?;
+                    Some(p.chars(start, end).to_string())
+                },
+                |p| p.select_region(0, -1),
+            );
             page.set_sensitive(count > 1);
             let status = label(&format!("/ {count}"), "muted");
             bar.append(&label("Page", "category"));
@@ -186,11 +209,7 @@ pub fn window(app: &gtk::Application, registry: Rc<Registry>, initial: Option<gi
         .height_request(300)
         .decorated(false)
         .build();
-    let actions = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    let open = gtk::Button::with_label("Open…");
-    open.set_hexpand(true);
-    open.set_halign(gtk::Align::Start);
-    open.set_action_name(Some("win.open"));
+    let heading = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     let title = label("Niri Tonic Viewer", "path");
     title.set_wrap(false);
     title.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
@@ -199,8 +218,8 @@ pub fn window(app: &gtk::Application, registry: Rc<Registry>, initial: Option<gi
     close.set_tooltip_text(Some("Close window"));
     close.add_css_class("close-control");
     close.set_action_name(Some("win.close"));
-    actions.append(&open);
-    actions.append(&close);
+    heading.append(&title);
+    heading.append(&close);
     let grid = gtk::Grid::builder()
         .column_homogeneous(true)
         .column_spacing(12)
@@ -212,9 +231,7 @@ pub fn window(app: &gtk::Application, registry: Rc<Registry>, initial: Option<gi
     let sidebar = gtk::Box::new(gtk::Orientation::Vertical, 16);
     let right = gtk::Box::new(gtk::Orientation::Vertical, 16);
     right.add_css_class("sidebar");
-    right.append(&actions);
-    right.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
-    right.append(&title);
+    right.append(&heading);
     right.append(&label("FILE DETAILS", "category"));
     right.append(&scroll(&sidebar));
     grid.attach(&workspace, 0, 0, 2, 1);
@@ -269,6 +286,7 @@ pub fn window(app: &gtk::Application, registry: Rc<Registry>, initial: Option<gi
     } else {
         ui.show(message("Open a file to preview it  ·  Ctrl+O", "muted"));
     }
-    open.grab_focus();
+    close.grab_focus();
     window.present();
 }
+mod text_menu;

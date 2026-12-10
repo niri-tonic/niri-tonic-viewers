@@ -12,3 +12,6 @@ button:disabled { opacity: 0.45; }
 button:focus-visible { outline: 2px solid @accent@; outline-offset: -2px; }
 .close-control:hover { background: @danger@; }
 scrolledwindow { border: none; }
+popover.text-menu > contents { background: @raised@; color: @text@; border: none; box-shadow: none; border-radius: @radius@px; padding: @spacing@px; }
+popover.text-menu button { background: transparent; color: @text@; border: none; }
+popover.text-menu button:hover { background: @background@; }
