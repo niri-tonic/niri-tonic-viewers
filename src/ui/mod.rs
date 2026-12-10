@@ -1,7 +1,6 @@
 use crate::viewers::{Details, Preview, Registry};
 mod article_frames;
 mod document;
-mod link_hint;
 mod markdown;
 mod pdf;
 mod search;

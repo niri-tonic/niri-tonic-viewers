@@ -25,7 +25,6 @@ pub struct Article {
     pub anchors: HashMap<String, usize>,
     pub code_blocks: Vec<Range<usize>>,
     pub inline_code: Vec<Range<usize>>,
-    pub link_hints: Vec<LinkHint>,
     pub tables: Vec<Table>,
     pub block_edges: Vec<BlockEdge>,
 }
@@ -43,12 +42,6 @@ pub struct BlockEdge {
     pub action: BlockAction,
 }
 
-#[derive(Clone)]
-pub struct LinkHint {
-    pub range: Range<usize>,
-    pub text: String,
-}
-
 #[derive(Default)]
 struct Run {
     source_map: SourceMap,
@@ -56,7 +49,6 @@ struct Run {
     plain: String,
     code_blocks: Vec<Range<usize>>,
     inline_code: Vec<Range<usize>>,
-    link_hints: Vec<LinkHint>,
     tables: Vec<Table>,
     block_edges: Vec<BlockEdge>,
     pending_breaks: u8,
@@ -177,7 +169,6 @@ pub fn render(text: &str) -> Article {
         anchors,
         code_blocks: run.code_blocks,
         inline_code: run.inline_code,
-        link_hints: run.link_hints,
         tables: run.tables,
         block_edges: run.block_edges,
     }
@@ -364,18 +355,16 @@ fn render_events<'a>(
                     };
                     let active = links.is_empty() && !url.is_empty();
                     if active {
+                        // GTK parses the title again as tooltip markup after
+                        // unescaping the enclosing label's attribute.
+                        let tooltip = esc(if title.is_empty() { &url } else { &title });
                         out.markup.push_str(&format!(
                             "<a href=\"{}\" title=\"{}\">",
                             esc(&url),
-                            esc(if title.is_empty() { &url } else { &title })
+                            esc(&tooltip)
                         ));
                     }
-                    let hint = if title.is_empty() {
-                        url.clone()
-                    } else {
-                        title.into_string()
-                    };
-                    links.push((active, out.plain.len(), url, hint));
+                    links.push((active, out.plain.len(), url));
                 }
                 Tag::BlockQuote(kind) => {
                     let (name, color) = match kind {
@@ -463,15 +452,11 @@ fn render_events<'a>(
                 TagEnd::Subscript => out.markup.push_str("</sub>"),
                 TagEnd::Strikethrough => out.markup.push_str("</s>"),
                 TagEnd::Link | TagEnd::Image => {
-                    if let Some((active, start, url, hint)) = links.pop() {
+                    if let Some((active, start, url)) = links.pop() {
                         if start == out.plain.len() {
                             out.text(&url);
                         }
                         if active {
-                            out.link_hints.push(LinkHint {
-                                range: start..out.plain.len(),
-                                text: hint,
-                            });
                             out.markup.push_str("</a>");
                         }
                     }

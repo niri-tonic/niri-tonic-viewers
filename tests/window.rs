@@ -287,7 +287,7 @@ fn windows_show_preview_and_file_details() {
                                     "Frame misses {snippet}"
                                 );
                             }
-                            verify_link_hint(article);
+                            assert!(article.has_tooltip(), "Use GTK’s native link tooltip");
                             verify_find(&win);
                             article.emit_by_name::<bool>("activate-link", &[&"#notes"]);
                             assert!(scroller.vadjustment().value() > 0.);
@@ -659,41 +659,6 @@ fn verify_reader_menu(label: &gtk::Label, file: &str) {
         .unwrap()
         .emit_clicked();
     assert!(label.is_mapped());
-}
-
-fn verify_link_hint(label: &gtk::Label) {
-    let controllers = label.observe_controllers();
-    let motion = (0..controllers.n_items())
-        .filter_map(|i| {
-            controllers
-                .item(i)?
-                .downcast::<gtk::EventControllerMotion>()
-                .ok()
-        })
-        .find(|c| c.name().as_deref() == Some("markdown-link-hover"))
-        .unwrap();
-    let pos = label
-        .layout()
-        .index_to_pos(label.text().find("Blocs de code").unwrap() as i32);
-    let (x, y) = label.layout_offsets();
-    let x = f64::from(x + pos.x() / gtk::pango::SCALE + 1);
-    let y = f64::from(y + (pos.y() + pos.height() / 2) / gtk::pango::SCALE);
-    motion.emit_by_name::<()>("motion", &[&x, &y]);
-    let has_popup = || {
-        widgets(label.clone().upcast())
-            .iter()
-            .any(|w| w.has_css_class("link-hint"))
-    };
-    assert!(!has_popup());
-    let start = Instant::now();
-    while !has_popup() {
-        assert!(start.elapsed() < Duration::from_secs(2));
-        glib::MainContext::default().iteration(false);
-        std::thread::sleep(Duration::from_millis(2));
-    }
-    assert!(start.elapsed() >= Duration::from_millis(240));
-    motion.emit_by_name::<()>("leave", &[]);
-    assert!(!has_popup());
 }
 
 fn verify_find(win: &gtk::Window) {
