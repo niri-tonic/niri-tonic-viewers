@@ -21,6 +21,14 @@ pub struct Article {
     pub code_blocks: Vec<Range<usize>>,
     pub inline_code: Vec<Range<usize>>,
     pub tables: Vec<Table>,
+    pub alert_edges: Vec<AlertEdge>,
+}
+
+pub struct AlertEdge {
+    pub markup: usize,
+    pub plain: usize,
+    /// Opening a named alert, or closing the current one.
+    pub name: Option<&'static str>,
 }
 
 #[derive(Default)]
@@ -30,6 +38,7 @@ struct Run {
     code_blocks: Vec<Range<usize>>,
     inline_code: Vec<Range<usize>>,
     tables: Vec<Table>,
+    alert_edges: Vec<AlertEdge>,
     pending_breaks: u8,
 }
 impl Run {
@@ -41,6 +50,10 @@ impl Run {
         let breaks = std::mem::take(&mut self.pending_breaks);
         if breaks == 0
             || self.plain.is_empty()
+            || self
+                .alert_edges
+                .last()
+                .is_some_and(|e| e.plain == self.plain.len())
             || self
                 .tables
                 .last()
@@ -74,6 +87,31 @@ impl Run {
     fn formatted(&mut self, markup: &str, plain: &str) {
         self.markup.push_str(markup);
         self.plain.push_str(plain);
+    }
+
+    fn alert_edge(&mut self, name: Option<&'static str>, outer_quotes: &[&str]) {
+        // Each GTK text widget needs balanced markup on both sides of the card.
+        for _ in outer_quotes {
+            self.markup.push_str("</span>");
+        }
+        self.alert_edges.push(AlertEdge {
+            markup: self.markup.len(),
+            plain: self.plain.len(),
+            name,
+        });
+        for color in outer_quotes {
+            self.markup
+                .push_str(&format!("<span foreground=\"{color}\">"));
+        }
+    }
+
+    fn marker(&mut self, text: &str, color: &str) {
+        self.formatted(
+            &format!(
+                "<span foreground=\"{color}\" weight=\"semibold\" line_height=\"1.3\">{text}</span>"
+            ),
+            text,
+        );
     }
 }
 
@@ -117,6 +155,7 @@ pub fn render(text: &str) -> Article {
         code_blocks: run.code_blocks,
         inline_code: run.inline_code,
         tables: run.tables,
+        alert_edges: run.alert_edges,
     }
 }
 
@@ -126,15 +165,25 @@ fn render_events<'a>(
 ) -> Run {
     let mut out = Run::default();
     let mut lists = Vec::new();
+    let mut pending_bullet = None;
     let mut links = Vec::new();
     let mut heading = None;
     let mut quotes = Vec::new();
     while let Some(event) = events.next() {
-        if matches!(event, Event::Start(Tag::Table(_))) {
+        if matches!(
+            event,
+            Event::Start(Tag::Table(_) | Tag::BlockQuote(Some(_)))
+        ) {
             // The GTK box supplies the same gap around native tables.
             out.pending_breaks = 0;
         } else if !matches!(event, Event::End(_)) {
             out.flush_separator(matches!(event, Event::Start(Tag::CodeBlock(_))));
+        }
+        if !matches!(event, Event::Start(Tag::Paragraph))
+            && let Some(bullet) = pending_bullet.take()
+            && !matches!(event, Event::TaskListMarker(_))
+        {
+            out.marker(bullet, "#88c0d0");
         }
         match event {
             Event::Text(s) | Event::Html(s) | Event::InlineHtml(s) => out.text(&s),
@@ -142,7 +191,7 @@ fn render_events<'a>(
                 let start = out.plain.len();
                 out.formatted(
                     &format!(
-                        "<span font_family=\"{CODE_FONT}\" line_height=\"1.25\" foreground=\"#ebcb8b\">{}</span>",
+                        "<span font_family=\"{CODE_FONT}\" size=\"96%\" line_height=\"1.25\" foreground=\"#ebcb8b\">{}</span>",
                         esc(&s)
                     ),
                     &s,
@@ -173,7 +222,13 @@ fn render_events<'a>(
                 out.text("────────────");
                 out.separate(2);
             }
-            Event::TaskListMarker(done) => out.text(if done { "☑ " } else { "☐ " }),
+            Event::TaskListMarker(done) => {
+                if done {
+                    out.marker("☑  ", "#a3be8c");
+                } else {
+                    out.marker("☐  ", "#81a1c1");
+                }
+            }
             Event::Start(tag) => match tag {
                 Tag::CodeBlock(kind) => {
                     let mut source = String::new();
@@ -192,7 +247,7 @@ fn render_events<'a>(
                     let body = source.strip_suffix('\n').unwrap_or(&source);
                     out.code_blocks.push(start..start + body.len());
                     out.markup
-                        .push_str(&format!("<span font_family=\"{CODE_FONT}\">"));
+                        .push_str(&format!("<span font_family=\"{CODE_FONT}\" size=\"96%\">"));
                     out.formatted(&code::highlight(body, lang), body);
                     out.markup.push_str("</span>");
                     out.separate(2);
@@ -263,13 +318,17 @@ fn render_events<'a>(
                         Some(BlockQuoteKind::Warning) => ("WARNING", "#ebcb8b"),
                         Some(BlockQuoteKind::Caution) => ("CAUTION", "#bf616a"),
                     };
-                    out.markup
-                        .push_str(&format!("<span foreground=\"{color}\">"));
-                    quotes.push(color);
-                    out.text("│  ");
-                    if !name.is_empty() {
-                        out.text(name);
+                    if kind.is_some() {
+                        out.alert_edge(Some(name), &quotes);
+                        out.markup.push_str("<span foreground=\"#eceff4\">");
+                        quotes.push("#eceff4");
+                        out.formatted(&format!("<span foreground=\"{color}\" weight=\"bold\" letter_spacing=\"1536\">{name}</span>"),name);
                         out.text("\n");
+                    } else {
+                        out.markup
+                            .push_str(&format!("<span foreground=\"{color}\">"));
+                        quotes.push(color);
+                        out.text("│  ");
                     }
                 }
                 Tag::List(n) => {
@@ -281,10 +340,10 @@ fn render_events<'a>(
                 Tag::Item => {
                     out.text(&"    ".repeat(lists.len().saturating_sub(1)));
                     if let Some(Some(n)) = lists.last_mut() {
-                        out.text(&format!("{n}.  "));
+                        out.marker(&format!("{n}.  "), "#81a1c1");
                         *n = n.saturating_add(1);
                     } else {
-                        out.text("•  ");
+                        pending_bullet = Some(["•  ", "◦  ", "▪  "][(lists.len() - 1) % 3]);
                     }
                 }
                 Tag::FootnoteDefinition(id) => {
@@ -348,9 +407,12 @@ fn render_events<'a>(
                         }
                     }
                 }
-                TagEnd::BlockQuote(_) => {
+                TagEnd::BlockQuote(kind) => {
                     quotes.pop();
                     out.markup.push_str("</span>");
+                    if kind.is_some() {
+                        out.alert_edge(None, &quotes);
+                    }
                     out.separate(2);
                 }
                 TagEnd::List(_) => {

@@ -104,11 +104,15 @@ fn markdown_extensions_preserve_links_and_anchor_destinations() {
         "TIP",
         "<sub>indice</sub>",
         "<sup>exposant</sup>",
-        "│",
         "href=\"../README.md\"",
     ] {
         assert!(doc.markup.contains(text), "{text}");
     }
+    assert_eq!(
+        doc.alert_edges.iter().map(|e| e.name).collect::<Vec<_>>(),
+        [Some("TIP"), None]
+    );
+    assert!(!doc.markup.contains("│"));
 }
 
 #[test]

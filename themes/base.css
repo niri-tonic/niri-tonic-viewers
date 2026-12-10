@@ -6,6 +6,11 @@ window { background: @background@; color: @text@; font-family: "Comfortaa", sans
 .path { font-family: monospace; }
 .muted { color: @muted@; }
 .article { padding: 0 20px; font-size: 1.08em; }
+.markdown-alert { margin: 0 6px; padding: 12px; background-color: @background@; border: 1px solid @focus@; border-radius: @radius@px; font-family: "Geist Pixel Square", "Geist Pixel", "Geist", sans-serif; }
+.markdown-alert.tip { border-color: @success@; background-color: mix(@background@, @success@, 0.10); }
+.markdown-alert.important { border-color: #b48ead; }
+.markdown-alert.warning { border-color: #ebcb8b; }
+.markdown-alert.caution { border-color: @danger@; }
 .markdown-code-frame { background-color: @background@; border: 1px solid @border@; border-radius: @radius@px; }
 .markdown-inline-code { background-color: @background@; border: 1px solid @border@; border-radius: 4px; }
 .markdown-table-row { background-color: @surface@; border: 1px solid @border@; border-top-width: 0; }

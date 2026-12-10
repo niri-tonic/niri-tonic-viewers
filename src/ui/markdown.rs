@@ -13,12 +13,34 @@ pub(super) fn page(doc: Article, file: &gio::File, ui: &Rc<Panes>) -> gtk::Widge
     let mut labels = Vec::new();
     let mut targets = HashMap::new();
     let (mut markup_start, mut plain_start) = (0, 0);
-    for next in doc.tables.iter().map(Some).chain([None]) {
-        let markup_end = next.map_or(doc.markup.len(), |t| t.markup.start);
-        let plain_end = next.map_or(usize::MAX, |t| t.plain.start);
+    enum Boundary<'a> {
+        Table(&'a Table),
+        Alert(Option<&'static str>),
+        End,
+    }
+    let mut breaks: Vec<_> = doc
+        .tables
+        .iter()
+        .map(|t| (t.markup.start, t.plain.start, Boundary::Table(t)))
+        .collect();
+    breaks.extend(
+        doc.alert_edges
+            .iter()
+            .map(|e| (e.markup, e.plain, Boundary::Alert(e.name))),
+    );
+    // Close the preceding card before consuming a table at the same offset.
+    breaks.sort_by_key(|b| (b.0, matches!(b.2, Boundary::Table(_))));
+    breaks.push((doc.markup.len(), usize::MAX, Boundary::End));
+    let mut containers = vec![page.clone()];
+    for (markup_end, plain_end, boundary) in breaks {
+        let parent = containers.last().unwrap();
         let markup = doc.markup[markup_start..markup_end].trim_end();
         if !markup.is_empty() {
             let prose = label("", "article");
+            if containers.len() > 1 {
+                prose.set_xalign(0.5);
+                prose.set_justify(gtk::Justification::Center);
+            }
             prose.set_markup(markup);
             prose.set_max_width_chars(84);
             let blocks = doc
@@ -41,13 +63,26 @@ pub(super) fn page(doc: Article, file: &gio::File, ui: &Rc<Panes>) -> gtk::Widge
                 .collect();
             article_frames::add_inline(&section, &prose, inline);
             section.set_halign(gtk::Align::Center);
-            page.append(&section);
+            parent.append(&section);
             labels.push(prose);
         }
-        if let Some(table) = next {
-            page.append(&grid(table, &doc.markup, &mut labels));
-            markup_start = table.markup.end;
-            plain_start = table.plain.end;
+        (markup_start, plain_start) = (markup_end, plain_end);
+        match boundary {
+            Boundary::Table(table) => {
+                parent.append(&grid(table, &doc.markup, &mut labels));
+                (markup_start, plain_start) = (table.markup.end, table.plain.end);
+            }
+            Boundary::Alert(Some(name)) => {
+                let card = gtk::Box::new(gtk::Orientation::Vertical, BLOCK_GAP);
+                card.add_css_class("markdown-alert");
+                card.add_css_class(&name.to_ascii_lowercase());
+                parent.append(&card);
+                containers.push(card);
+            }
+            Boundary::Alert(None) => {
+                containers.pop();
+            }
+            Boundary::End => {}
         }
     }
 

@@ -126,8 +126,20 @@ fn windows_show_preview_and_file_details() {
                             let notes = children
                                 .iter()
                                 .filter_map(|w| w.downcast_ref::<gtk::Label>())
-                                .find(|l| l.text().starts_with("Notes\n"))
+                                .find(|l| l.text() == "Notes")
                                 .unwrap();
+                            let tip = children
+                                .iter()
+                                .find(|w| {
+                                    w.has_css_class("markdown-alert") && w.has_css_class("tip")
+                                })
+                                .unwrap();
+                            let body = widgets(tip.clone())
+                                .into_iter()
+                                .filter_map(|w| w.downcast::<gtk::Label>().ok())
+                                .find(|l| l.text().starts_with("TIP\n"))
+                                .unwrap();
+                            assert_eq!(body.justify(), gtk::Justification::Center);
                             let bottom = rows.last().unwrap().compute_bounds(area).unwrap();
                             let y = notes
                                 .compute_point(
