@@ -178,6 +178,12 @@ jobs:
         with:
           name: candidate-${{ matrix.arch }}-${{ github.run_id }}-attempt-${{ github.run_attempt }}
           path: .build/candidate/${{ matrix.arch }}
+      - name: Test release-only workflow activation
+        if: matrix.arch == 'amd64'
+        uses: tdesaules/github-actions/check/test-python@CATALOG_RELEASE_SHA
+        with:
+          directory: .
+          tests-directory: .github/scripts
       - name: Run Cargo unit and integration suites
         uses: tdesaules/github-actions/workflow/test-rust@CATALOG_RELEASE_SHA
         with:

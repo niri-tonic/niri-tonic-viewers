@@ -202,6 +202,12 @@ jobs:
           ref: ${{ needs.check.outputs.source_sha }}
           path: .build/source
           persist-credentials: false
+      - name: Test release-only workflow activation
+        if: matrix.arch == 'amd64'
+        uses: tdesaules/github-actions/check/test-python@CATALOG_RELEASE_SHA
+        with:
+          directory: ${{ matrix.source == 'published' && '.build/source' || '.' }}
+          tests-directory: .github/scripts
       - name: Run Cargo unit and integration suites
         uses: tdesaules/github-actions/workflow/test-rust@CATALOG_RELEASE_SHA
         with:
