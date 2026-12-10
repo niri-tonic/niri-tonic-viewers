@@ -232,6 +232,7 @@ fn windows_show_preview_and_file_details() {
                                 );
                             }
                             verify_link_hint(article);
+                            verify_find(&win);
                             article.emit_by_name::<bool>("activate-link", &[&"#notes"]);
                             assert!(scroller.vadjustment().value() > 0.);
                         }
@@ -290,9 +291,10 @@ fn verify_reader_menu(label: &gtk::Label) {
         .iter()
         .filter_map(|w| w.downcast_ref::<gtk::Button>())
         .collect();
-    assert_eq!(buttons.len(), 2);
+    assert_eq!(buttons.len(), 3);
     assert_eq!(buttons[0].label().as_deref(), Some("Copy"));
     assert_eq!(buttons[1].label().as_deref(), Some("Select All"));
+    assert_eq!(buttons[2].label().as_deref(), Some("Find"));
     assert!(!children.iter().any(|w| w.is::<gtk::Separator>()));
     buttons[1].emit_clicked();
     assert_eq!(
@@ -334,4 +336,56 @@ fn verify_link_hint(label: &gtk::Label) {
     assert!(start.elapsed() >= Duration::from_millis(240));
     motion.emit_by_name::<()>("leave", &[]);
     assert!(!has_popup());
+}
+
+fn verify_find(win: &gtk::Window) {
+    let action = win
+        .downcast_ref::<gtk::ApplicationWindow>()
+        .unwrap()
+        .lookup_action("find")
+        .unwrap();
+    action.activate(None);
+    let dialog = gtk::Window::list_toplevels()
+        .into_iter()
+        .filter_map(|w| w.downcast::<gtk::Window>().ok())
+        .find(|w| w.transient_for().as_ref() == Some(win))
+        .unwrap();
+    let children = widgets(dialog.clone().upcast());
+    let entry = children
+        .iter()
+        .find_map(|w| w.downcast_ref::<gtk::Entry>())
+        .unwrap();
+    let status = children
+        .iter()
+        .find(|w| w.has_css_class("muted"))
+        .unwrap()
+        .downcast_ref::<gtk::Label>()
+        .unwrap();
+    let button = |name: &str| {
+        children
+            .iter()
+            .filter_map(|w| w.downcast_ref::<gtk::Button>())
+            .find(|b| b.label().as_deref() == Some(name))
+            .unwrap()
+    };
+    entry.set_text("nOtEs");
+    assert_eq!(status.text(), "1 / 2");
+    button("Previous").emit_clicked();
+    assert_eq!(status.text(), "2 / 2");
+    button("Next").emit_clicked();
+    assert_eq!(status.text(), "1 / 2");
+    entry.set_text(".*");
+    assert_eq!(status.text(), "No matches");
+    assert!(!button("Next").is_sensitive());
+    entry.set_text("Quantité");
+    assert_eq!(status.text(), "1 / 1");
+    let cell = widgets(win.clone().upcast())
+        .into_iter()
+        .filter_map(|w| w.downcast::<gtk::Label>().ok())
+        .find(|l| l.text() == "Quantité")
+        .unwrap();
+    assert!(cell.attributes().is_some());
+    action.activate(None);
+    assert!(!dialog.is_visible());
+    assert!(cell.attributes().is_none());
 }

@@ -2,6 +2,7 @@ use crate::viewers::{Details, Preview, Registry};
 mod article_frames;
 mod link_hint;
 mod markdown;
+mod search;
 mod table_layout;
 use gtk::{gdk, gio, glib, prelude::*};
 use std::{cell::Cell, os::unix::fs::MetadataExt, path::Path, rc::Rc};
@@ -77,6 +78,7 @@ struct Panes {
     title: gtk::Label,
     request: Cell<u64>,
     registry: Rc<Registry>,
+    search: Rc<search::Search>,
 }
 impl Panes {
     fn show(&self, widget: gtk::Widget) {
@@ -86,6 +88,7 @@ impl Panes {
         self.workspace.append(&widget);
     }
     fn open(self: &Rc<Self>, file: gio::File) {
+        self.search.set_document(&[]);
         let id = self.request.get() + 1;
         self.request.set(id);
         while let Some(w) = self.sidebar.first_child() {
@@ -238,6 +241,7 @@ pub fn window(app: &gtk::Application, registry: Rc<Registry>, initial: Option<gi
         sidebar,
         title,
         registry,
+        search: search::Search::install(&window),
         request: Cell::new(0),
     });
     let filter = gtk::FileFilter::new();
@@ -264,7 +268,10 @@ pub fn window(app: &gtk::Application, registry: Rc<Registry>, initial: Option<gi
             match future.await {
                 Ok(file) => panes.open(file),
                 Err(e) if e.matches(gtk::DialogError::Dismissed) => {}
-                Err(e) => panes.show(message(&e.to_string(), "error")),
+                Err(e) => {
+                    panes.search.set_document(&[]);
+                    panes.show(message(&e.to_string(), "error"));
+                }
             }
         });
     });

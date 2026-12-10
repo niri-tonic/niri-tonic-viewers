@@ -38,6 +38,19 @@ pub(super) fn attach<W: IsA<gtk::Widget> + Clone>(
                 select_all(&w);
             }
         });
+        if let Some(window) = anchor.root().and_downcast::<gtk::ApplicationWindow>()
+            && let Some(find) = window.lookup_action("find").filter(|a| a.is_enabled())
+        {
+            let button = row(&rows, "Find");
+            let popup = menu.downgrade();
+            button.connect_clicked(move |_| {
+                if let Some(p) = popup.upgrade() {
+                    p.popdown();
+                }
+                let find = find.clone();
+                glib::idle_add_local_once(move || find.activate(None));
+            });
+        }
         menu.set_child(Some(&rows));
         menu.set_parent(&anchor);
         menu.set_pointing_to(Some(&gdk::Rectangle::new(x, y, 1, 1)));

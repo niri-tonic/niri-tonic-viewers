@@ -103,6 +103,7 @@ pub(super) fn page(doc: Article, file: &gio::File, ui: &Rc<Panes>) -> gtk::Widge
     }
 
     let targets = Rc::new(targets);
+    ui.search.set_document(&labels);
     for label in labels {
         let (targets, page, viewport, ui, base) = (
             targets.clone(),

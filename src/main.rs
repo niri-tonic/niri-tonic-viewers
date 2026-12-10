@@ -34,6 +34,7 @@ fn run() -> Result<glib::ExitCode, String> {
             gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
         );
         app.set_accels_for_action("win.open", &["<Primary>o"]);
+        app.set_accels_for_action("win.find", &["<Primary>f"]);
         app.set_accels_for_action("win.close", &["<Primary>w", "Escape"]);
     });
     let viewers = registry.clone();
