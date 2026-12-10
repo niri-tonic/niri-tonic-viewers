@@ -33,3 +33,5 @@ Au prochain lancement, le lecteur reçoit le chemin local en un seul argument, s
 ## Lecteur intégré
 
 Les modules sous `plugins/` exposent `open(&Path) -> Result<Document>`. Le document fournit ses champs d’inspection et un `Preview` : image, texte mis en page, ou document paginé avec une fonction de chargement à la demande. Déclarer le module puis ses suffixes dans `Registry::new`. Le chargement de fichier et le rendu des pages s’exécutent hors du thread GTK. Si un nouveau format doit être proposé par le bureau, ajouter son type MIME dans `data/*.desktop`.
+
+Pour `Preview::Pages`, les dimensions et les boîtes de mots sont exprimées en points, depuis le coin supérieur gauche de la page après rotation. Le lecteur reçoit la première image, une fonction de rendu (numérotation à partir de 1) et une fonction d’indexation du texte. Une page sans texte fournit un `PageText` vide et reste affichable à tous les niveaux de zoom.

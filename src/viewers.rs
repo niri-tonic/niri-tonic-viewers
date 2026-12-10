@@ -20,11 +20,7 @@ pub type PageLoader = Arc<dyn Fn(u32) -> Result<gdk::Texture> + Send + Sync>;
 pub enum Preview {
     Image(gdk::Texture),
     Markup(Box<markdown::Article>),
-    Pages {
-        first: gdk::Texture,
-        count: u32,
-        load: PageLoader,
-    },
+    Pages(crate::pages::Pages),
 }
 pub struct Document {
     pub preview: Preview,

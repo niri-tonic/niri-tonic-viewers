@@ -181,11 +181,30 @@ fn png_is_decoded_with_its_dimensions() {
 fn pdf_loads_the_requested_page() {
     let path = Path::new("tests/fixtures/pages.pdf");
     let viewer = Registry::new(vec![]).unwrap().find(path).unwrap();
-    let Preview::Pages { first, count, load } = (viewer.load)(path).unwrap().preview else {
+    let Preview::Pages(book) = (viewer.load)(path).unwrap().preview else {
         panic!("expected paginated document")
     };
-    assert_eq!(count, 2);
-    assert!(first.width() > first.height());
-    let second = load(2).unwrap();
+    assert_eq!(book.sizes.len(), 2);
+    assert!(book.first.width() > book.first.height());
+    let second = (book.load)(2).unwrap();
     assert!(second.height() > second.width());
+    assert!((book.index)().unwrap().iter().all(|p| p.words.is_empty()));
+}
+
+#[test]
+fn pdf_text_positions_follow_crop_and_rotation() {
+    let doc = niri_tonic_viewer::viewers::pdf::open(Path::new("tests/fixtures/text.pdf")).unwrap();
+    let Preview::Pages(book) = doc.preview else {
+        panic!("expected PDF");
+    };
+    assert_eq!(book.sizes, [(320., 420.), (420., 320.)]);
+    let pages = (book.index)().unwrap();
+    assert_eq!(pages[0].text, "Nord first page");
+    assert_eq!(pages[1].text, "Nord second page");
+    for (p, (width, height)) in pages.iter().zip(book.sizes) {
+        let [x, y, w, h] = p.words[0].bounds;
+        assert!(x + w <= width && y + h <= height);
+        assert_eq!(p.hit(x + w / 2., y + h / 2., false), Some(0));
+        assert_eq!(&p.text[p.word_span(2, 0)], p.text);
+    }
 }

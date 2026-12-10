@@ -61,6 +61,7 @@ fn pointer_selection_copies_markdown_across_table_cells() {
         .flags(gio::ApplicationFlags::NON_UNIQUE)
         .build();
     app.register(gio::Cancellable::NONE).unwrap();
+    ui::set_accelerators(&app);
     ui::window(
         &app,
         Rc::new(Registry::new(vec![]).unwrap()),
@@ -294,4 +295,99 @@ fn pointer_selection_copies_markdown_across_table_cells() {
         );
     });
     window.close();
+    verify_pdf_drag(&app);
+}
+
+fn verify_pdf_drag(app: &gtk::Application) {
+    let path = "tests/fixtures/text.pdf";
+    ui::window(
+        app,
+        Rc::new(Registry::new(vec![]).unwrap()),
+        Some(gio::File::for_path(path)),
+    );
+    let w = app.active_window().unwrap();
+    let appwin = w.downcast_ref::<gtk::ApplicationWindow>().unwrap();
+    glib::MainContext::default().block_on(async {
+        let deadline = Instant::now() + Duration::from_secs(8);
+        while !appwin.lookup_action("find").unwrap().is_enabled() {
+            assert!(Instant::now() < deadline);
+            glib::timeout_future(Duration::from_millis(10)).await;
+        }
+        let next = appwin.lookup_action("pdf-zoom").unwrap();
+        input(&["windowfocus", "key", "ctrl+plus"]).await;
+        glib::timeout_future(Duration::from_millis(80)).await;
+        assert_eq!(next.state().unwrap().get::<u32>(), Some(50));
+        fn canvas(w: &gtk::Widget) -> Option<gtk::Widget> {
+            if w.has_css_class("pdf-page") {
+                return Some(w.clone());
+            }
+            std::iter::successors(w.first_child(), gtk::Widget::next_sibling)
+                .find_map(|c| canvas(&c))
+        }
+        let canvas = canvas(w.upcast_ref()).unwrap();
+        for (page, width, height, first, last, expected) in [
+            (1, 320., 420., (45., 55.), (89., 55.), "Nord first"),
+            (2, 420., 320., (364., 48.), (364., 101.), "Nord second"),
+        ] {
+            if page == 2 {
+                input(&["key", "Page_Down", "ctrl+minus"]).await;
+                let deadline = Instant::now() + Duration::from_secs(5);
+                while canvas.width() != 560 || find_label(w.upcast_ref(), "Loading page").is_some()
+                {
+                    assert!(Instant::now() < deadline);
+                    glib::timeout_future(Duration::from_millis(15)).await;
+                }
+                assert_eq!(next.state().unwrap().get::<u32>(), Some(100));
+            }
+            let pos = |(x, y): (f64, f64)| {
+                let p = canvas
+                    .compute_point(
+                        &w,
+                        &graphene::Point::new(
+                            (x * f64::from(canvas.width()) / width) as f32,
+                            (y * f64::from(canvas.height()) / height) as f32,
+                        ),
+                    )
+                    .unwrap();
+                (p.x().round().to_string(), p.y().round().to_string())
+            };
+            let (x1, y1) = pos(first);
+            let (x2, y2) = pos(last);
+            input(&[
+                "mousemove",
+                "--window",
+                "%1",
+                &x1,
+                &y1,
+                "mousedown",
+                "1",
+                "sleep",
+                "0.1",
+                "mousemove",
+                "--window",
+                "%1",
+                &x2,
+                &y2,
+                "sleep",
+                "0.1",
+                "mouseup",
+                "1",
+                "key",
+                "ctrl+c",
+            ])
+            .await;
+            glib::timeout_future(Duration::from_millis(80)).await;
+            assert_eq!(
+                w.clipboard().read_text_future().await.unwrap().unwrap(),
+                expected
+            );
+        }
+        input(&["key", "ctrl+a", "ctrl+c"]).await;
+        glib::timeout_future(Duration::from_millis(80)).await;
+        assert_eq!(
+            w.clipboard().read_text_future().await.unwrap().unwrap(),
+            "Nord first page\n\nNord second page"
+        );
+    });
+    w.close();
 }

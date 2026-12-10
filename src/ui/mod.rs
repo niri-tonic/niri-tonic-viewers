@@ -3,6 +3,7 @@ mod article_frames;
 mod document;
 mod link_hint;
 mod markdown;
+mod pdf;
 mod search;
 mod table_layout;
 use gtk::{gdk, gio, glib, prelude::*};
@@ -103,6 +104,7 @@ impl Panes {
         self.workspace.append(&widget);
     }
     fn reset_document(&self) {
+        self.request.set(self.request.get() + 1);
         self.document.take();
         if let Some(window) = self
             .workspace
@@ -110,13 +112,15 @@ impl Panes {
             .and_downcast::<gtk::ApplicationWindow>()
         {
             window.insert_action_group("doc", gio::ActionGroup::NONE);
+            for name in pdf::ACTIONS {
+                window.remove_action(name);
+            }
         }
         self.search.unset_document();
     }
     fn open(self: &Rc<Self>, file: gio::File) {
         self.reset_document();
-        let id = self.request.get() + 1;
-        self.request.set(id);
+        let id = self.request.get();
         while let Some(w) = self.sidebar.first_child() {
             self.sidebar.remove(&w);
         }
@@ -175,57 +179,27 @@ fn preview(content: Preview, file: &gio::File, ui: &Rc<Panes>) -> gtk::Widget {
     match content {
         Preview::Image(image) => picture(&image).upcast(),
         Preview::Markup(document) => markdown::page(*document, file, ui),
-        Preview::Pages { first, count, load } => {
-            let pane = gtk::Box::new(gtk::Orientation::Vertical, 8);
-            let pic = picture(&first);
-            pane.append(&pic);
-            let bar = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-            bar.set_halign(gtk::Align::Center);
-            let page = gtk::SpinButton::with_range(1., count.max(2) as f64, 1.);
-            text_menu::attach(
-                &page,
-                |p| {
-                    let (start, end) = p.selection_bounds()?;
-                    Some(p.chars(start, end).to_string())
-                },
-                |p| {
-                    p.grab_focus();
-                    p.select_region(0, -1)
-                },
-            );
-            page.set_sensitive(count > 1);
-            let status = label(&format!("/ {count}"), "muted");
-            bar.append(&label("Page", "category"));
-            bar.append(&page);
-            bar.append(&status);
-            pane.append(&bar);
-            page.connect_value_changed(move |spin| {
-                let n = spin.value() as u32;
-                let (spin, pic, status, load) =
-                    (spin.clone(), pic.clone(), status.clone(), load.clone());
-                spin.set_sensitive(false);
-                status.set_text("Loading…");
-                glib::spawn_future_local(async move {
-                    match gio::spawn_blocking(move || load(n)).await {
-                        Ok(Ok(tex)) => {
-                            pic.set_paintable(Some(&tex));
-                            status.set_text(&format!("/ {count}"));
-                        }
-                        res => {
-                            pic.set_paintable(gdk::Paintable::NONE);
-                            status.set_text(
-                                &res.ok()
-                                    .and_then(Result::err)
-                                    .unwrap_or_else(|| "Page rendering failed".into()),
-                            );
-                        }
-                    }
-                    spin.set_sensitive(true);
-                });
-            });
-            pane.upcast()
-        }
+        Preview::Pages(book) => pdf::page(book, ui),
     }
+}
+
+pub fn set_accelerators(app: &gtk::Application) {
+    app.set_accels_for_action("win.open", &["<Primary>o"]);
+    app.set_accels_for_action("win.find", &["<Primary>f"]);
+    app.set_accels_for_action("win.find-next", &["<Primary>n"]);
+    app.set_accels_for_action("win.find-prev", &["<Primary>p"]);
+    app.set_accels_for_action(
+        "win.pdf-zoom-in",
+        &["<Primary>plus", "<Primary>equal", "<Primary>KP_Add"],
+    );
+    app.set_accels_for_action(
+        "win.pdf-zoom-out",
+        &["<Primary>minus", "<Primary>KP_Subtract"],
+    );
+    app.set_accels_for_action(
+        "win.close",
+        &["<Primary>w", "Escape", "<Alt>F4", "<Primary><Shift>q"],
+    );
 }
 
 pub fn window(app: &gtk::Application, registry: Rc<Registry>, initial: Option<gio::File>) {

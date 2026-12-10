@@ -201,7 +201,12 @@ impl Search {
         let parent = parent.downgrade();
         keys.connect_key_pressed(move |_, key, _, mods| {
             let mods = mods.intersection(gtk::accelerator_get_default_mod_mask());
-            if key == gdk::Key::s && mods == gdk::ModifierType::CONTROL_MASK {
+            if key == gdk::Key::s
+                && mods == gdk::ModifierType::CONTROL_MASK
+                && parent
+                    .upgrade()
+                    .is_some_and(|w| w.lookup_action("pdf-zoom").is_none())
+            {
                 if let Some(w) = weak.upgrade() {
                     w.close();
                 }

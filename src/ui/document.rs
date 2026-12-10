@@ -71,6 +71,11 @@ pub(super) fn keyboard(window: &gtk::ApplicationWindow) {
         let Some(window) = parent.upgrade() else {
             return glib::Propagation::Proceed;
         };
+        if matches!(key, gdk::Key::a | gdk::Key::c)
+            && gtk::prelude::GtkWindowExt::focus(&window).is_some_and(|w| w.is::<gtk::Editable>())
+        {
+            return glib::Propagation::Proceed;
+        }
         let action = match key {
             gdk::Key::s => "doc.source",
             gdk::Key::a => "doc.select-all",

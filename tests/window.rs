@@ -42,6 +42,7 @@ fn windows_show_preview_and_file_details() {
         ("tests/fixtures/table.md", "UTF-8"),
         ("tests/fixtures/pixel.png", "2 × 1 px"),
         ("tests/fixtures/pages.pdf", "PAGES"),
+        ("tests/fixtures/text.pdf", "PAGES"),
     ] {
         ui::window(&app, registry.clone(), Some(gio::File::for_path(file)));
         let win = app.active_window().unwrap();
@@ -91,6 +92,48 @@ fn windows_show_preview_and_file_details() {
                                 c.text()
                             );
                         }
+                    } else if file.ends_with("pages.pdf") {
+                        if !children
+                            .iter()
+                            .filter_map(|w| w.downcast_ref::<gtk::Label>())
+                            .any(|l| l.text() == "No text layer on this page")
+                        {
+                            assert!(Instant::now() < deadline);
+                            continue;
+                        }
+                        let (menu, buttons) = pdf_menu(
+                            children
+                                .iter()
+                                .find(|w| w.has_css_class("pdf-page"))
+                                .unwrap(),
+                        );
+                        assert!(
+                            !buttons.iter().any(|b| matches!(
+                                b.label().as_deref(),
+                                Some("Find" | "View Source")
+                            ))
+                        );
+                        assert!(
+                            buttons
+                                .iter()
+                                .filter(|b| matches!(
+                                    b.label().as_deref(),
+                                    Some("Copy" | "Select All")
+                                ))
+                                .all(|b| !b.is_sensitive())
+                        );
+                        menu.popdown();
+                    } else if file.ends_with("text.pdf") {
+                        let find = win
+                            .downcast_ref::<gtk::ApplicationWindow>()
+                            .unwrap()
+                            .lookup_action("find")
+                            .unwrap();
+                        if !find.is_enabled() {
+                            assert!(Instant::now() < deadline, "PDF text not indexed");
+                            continue;
+                        }
+                        verify_pdf(&win, &children);
                     } else if file.ends_with(".md") {
                         let article = children
                             .iter()
@@ -259,6 +302,122 @@ fn windows_show_preview_and_file_details() {
         }
         win.close();
     }
+}
+
+fn pdf_menu(canvas: &gtk::Widget) -> (gtk::Popover, Vec<gtk::Button>) {
+    let scroll = canvas.ancestor(gtk::ScrolledWindow::static_type()).unwrap();
+    let controllers = scroll.observe_controllers();
+    let right = (0..controllers.n_items())
+        .filter_map(|i| controllers.item(i)?.downcast::<gtk::GestureClick>().ok())
+        .find(|g| g.button() == 3)
+        .unwrap();
+    right.emit_by_name::<()>("pressed", &[&1i32, &10f64, &10f64]);
+    let menu = widgets(scroll)
+        .into_iter()
+        .filter_map(|w| w.downcast::<gtk::Popover>().ok())
+        .find(|p| p.has_css_class("text-menu"))
+        .unwrap();
+    let buttons: Vec<_> = widgets(menu.clone().upcast())
+        .into_iter()
+        .filter_map(|w| w.downcast::<gtk::Button>().ok())
+        .collect();
+    (menu, buttons)
+}
+
+fn verify_pdf(win: &gtk::Window, children: &[gtk::Widget]) {
+    let appwin = win.downcast_ref::<gtk::ApplicationWindow>().unwrap();
+    let zoom = appwin.lookup_action("pdf-zoom").unwrap();
+    let canvas = children
+        .iter()
+        .find(|w| w.has_css_class("pdf-page"))
+        .unwrap();
+    let pager = children
+        .iter()
+        .find_map(|w| w.downcast_ref::<gtk::Entry>())
+        .unwrap();
+    let pic = children
+        .iter()
+        .find_map(|w| w.downcast_ref::<gtk::Picture>())
+        .unwrap();
+    let wait = |check: &dyn Fn() -> bool| {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !check() {
+            assert!(Instant::now() < deadline, "PDF UI did not settle");
+            glib::MainContext::default().iteration(false);
+        }
+    };
+    for (action, level) in [
+        ("pdf-zoom-in", 50u32),
+        ("pdf-zoom-in", 75),
+        ("pdf-zoom-in", 100),
+        ("pdf-zoom-out", 75),
+        ("pdf-zoom-out", 50),
+        ("pdf-zoom-out", 100),
+    ] {
+        appwin.lookup_action(action).unwrap().activate(None);
+        assert_eq!(zoom.state().unwrap().get::<u32>(), Some(level));
+        wait(&|| canvas.width() == (320. * f64::from(level) / 75.).round() as i32);
+    }
+    let (_menu, buttons) = pdf_menu(canvas);
+    for name in ["Copy", "Select All", "Find", "50 %", "75 %", "100 %"] {
+        assert!(
+            buttons.iter().any(|b| b.label().as_deref() == Some(name)),
+            "Missing {name}"
+        );
+    }
+    assert!(
+        !buttons
+            .iter()
+            .any(|b| b.label().as_deref() == Some("View Source"))
+    );
+    buttons
+        .iter()
+        .find(|b| b.label().as_deref() == Some("75 %"))
+        .unwrap()
+        .emit_clicked();
+    assert_eq!(zoom.state().unwrap().get::<u32>(), Some(75));
+
+    let find = appwin.lookup_action("find").unwrap();
+    find.activate(None);
+    let dialog = gtk::Window::list_toplevels()
+        .into_iter()
+        .filter_map(|w| w.downcast::<gtk::Window>().ok())
+        .find(|w| w.transient_for().as_ref() == Some(win))
+        .unwrap();
+    let controls = widgets(dialog.clone().upcast());
+    controls
+        .iter()
+        .find_map(|w| w.downcast_ref::<gtk::Entry>())
+        .unwrap()
+        .set_text("nOrD");
+    let status = controls
+        .iter()
+        .find_map(|w| {
+            w.downcast_ref::<gtk::Label>()
+                .filter(|l| l.has_css_class("muted"))
+        })
+        .unwrap();
+    assert_eq!(status.text(), "1 / 2");
+    controls
+        .iter()
+        .filter_map(|w| w.downcast_ref::<gtk::Button>())
+        .find(|b| b.label().as_deref() == Some("Next"))
+        .unwrap()
+        .emit_clicked();
+    assert_eq!(status.text(), "2 / 2");
+    wait(&|| {
+        pager.text() == "2"
+            && pic.paintable().is_some()
+            && canvas.width() == 420
+            && canvas.height() == 320
+    });
+    find.activate(None);
+    pager.set_text("1");
+    pager.emit_activate();
+    wait(&|| pic.paintable().is_some() && canvas.width() == 320 && canvas.height() == 420);
+    pager.set_text("999");
+    pager.emit_activate();
+    assert_eq!(pager.text(), "1");
 }
 
 fn verify_markdown_block_spacing() {

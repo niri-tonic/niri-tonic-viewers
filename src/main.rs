@@ -33,14 +33,7 @@ fn run() -> Result<glib::ExitCode, String> {
             &provider,
             gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
         );
-        app.set_accels_for_action("win.open", &["<Primary>o"]);
-        app.set_accels_for_action("win.find", &["<Primary>f"]);
-        app.set_accels_for_action("win.find-next", &["<Primary>n"]);
-        app.set_accels_for_action("win.find-prev", &["<Primary>p"]);
-        app.set_accels_for_action(
-            "win.close",
-            &["<Primary>w", "Escape", "<Alt>F4", "<Primary><Shift>q"],
-        );
+        ui::set_accelerators(app);
     });
     let viewers = registry.clone();
     app.connect_activate(move |app| ui::window(app, viewers.clone(), None));
