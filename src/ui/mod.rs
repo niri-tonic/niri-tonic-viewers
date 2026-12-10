@@ -116,7 +116,7 @@ impl Panes {
             let widget = match doc {
                 Ok(doc) => {
                     fields.extend(doc.details);
-                    preview(doc.preview)
+                    preview(doc.preview, &file, &ui)
                 }
                 Err(e) => message(&e, "error"),
             };
@@ -138,16 +138,50 @@ fn picture(texture: &gdk::Texture) -> gtk::Picture {
         .vexpand(true)
         .build()
 }
-fn preview(content: Preview) -> gtk::Widget {
+fn preview(content: Preview, file: &gio::File, ui: &Rc<Panes>) -> gtk::Widget {
     match content {
         Preview::Image(image) => picture(&image).upcast(),
-        Preview::Markup(text) => {
+        Preview::Markup(document) => {
             let article = label("", "article");
-            article.set_markup(&text);
+            article.set_markup(&document.markup);
             article.set_max_width_chars(84);
             article.set_halign(gtk::Align::Center);
             article.set_valign(gtk::Align::Start);
-            scroll(&article).upcast()
+            let pane = scroll(&article);
+            let base = file.uri();
+            let ui = Rc::downgrade(ui);
+            let viewport = pane.downgrade();
+            article.connect_activate_link(move |label, href| {
+                if let Some(fragment) = href.strip_prefix('#') {
+                    let id = glib::Uri::unescape_string(fragment, None);
+                    if let Some(index) =
+                        id.and_then(|id| document.anchors.get(id.as_str()).copied())
+                        && let Some(viewport) = viewport.upgrade()
+                    {
+                        let rect = label.layout().index_to_pos(index as i32);
+                        viewport.vadjustment().set_value(
+                            (label.layout_offsets().1 + rect.y() / gtk::pango::SCALE) as f64,
+                        );
+                    }
+                } else if let Ok(uri) =
+                    glib::Uri::resolve_relative(Some(&base), href, glib::UriFlags::PARSE_RELAXED)
+                {
+                    if uri.starts_with("https://")
+                        || uri.starts_with("http://")
+                        || uri.starts_with("mailto:")
+                    {
+                        return glib::Propagation::Proceed;
+                    }
+                    let file = gio::File::for_uri(&uri);
+                    if let Some(ui) = ui.upgrade()
+                        && file.path().is_some_and(|p| ui.registry.find(&p).is_some())
+                    {
+                        ui.open(file);
+                    }
+                }
+                glib::Propagation::Stop
+            });
+            pane.upcast()
         }
         Preview::Pages { first, count, load } => {
             let pane = gtk::Box::new(gtk::Orientation::Vertical, 8);

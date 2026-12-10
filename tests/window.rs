@@ -26,6 +26,7 @@ fn windows_show_preview_and_file_details() {
     let registry = Rc::new(Registry::new(vec![]).unwrap());
     for (file, field) in [
         ("README.md", "UTF-8"),
+        ("docs/markdown.md", "UTF-8"),
         ("tests/fixtures/pixel.png", "2 × 1 px"),
         ("tests/fixtures/pages.pdf", "PAGES"),
     ] {
@@ -48,13 +49,31 @@ fn windows_show_preview_and_file_details() {
                 if side.width() > 0
                     && (1.9..2.2).contains(&(area.width() as f64 / side.width() as f64))
                 {
-                    if file == "README.md" {
+                    if file.ends_with(".md") {
                         let article = children
                             .iter()
                             .find(|w| w.has_css_class("article"))
                             .unwrap()
                             .downcast_ref::<gtk::Label>()
                             .unwrap();
+                        assert!(article.text().contains("Nord"));
+                        if file == "docs/markdown.md" {
+                            let scroller = article
+                                .ancestor(gtk::ScrolledWindow::static_type())
+                                .unwrap()
+                                .downcast::<gtk::ScrolledWindow>()
+                                .unwrap();
+                            if scroller.vadjustment().upper() <= scroller.vadjustment().page_size()
+                            {
+                                assert!(
+                                    Instant::now() < deadline,
+                                    "Article never became scrollable"
+                                );
+                                continue;
+                            }
+                            article.emit_by_name::<bool>("activate-link", &[&"#notes"]);
+                            assert!(scroller.vadjustment().value() > 0.);
+                        }
                         verify_reader_menu(article);
                     }
                     break;

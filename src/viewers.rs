@@ -19,7 +19,7 @@ pub type Result<T> = std::result::Result<T, String>;
 pub type PageLoader = Arc<dyn Fn(u32) -> Result<gdk::Texture> + Send + Sync>;
 pub enum Preview {
     Image(gdk::Texture),
-    Markup(String),
+    Markup(markdown::Article),
     Pages {
         first: gdk::Texture,
         count: u32,

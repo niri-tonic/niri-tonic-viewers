@@ -1,7 +1,34 @@
+mod code;
+mod table;
+
 use super::{Document, Preview, Result};
-use gtk::glib::markup_escape_text;
-use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
-use std::path::Path;
+use gtk::glib::markup_escape_text as esc;
+use pulldown_cmark::{
+    BlockQuoteKind, CodeBlockKind, Event, LinkType, MetadataBlockKind, Options, Parser, Tag, TagEnd,
+};
+use std::{collections::HashMap, path::Path};
+
+pub struct Article {
+    pub markup: String,
+    /// UTF-8 byte positions, as used by the GTK label's Pango layout.
+    pub anchors: HashMap<String, usize>,
+}
+
+#[derive(Default)]
+struct Run {
+    markup: String,
+    plain: String,
+}
+impl Run {
+    fn text(&mut self, s: &str) {
+        self.markup.push_str(&esc(s));
+        self.plain.push_str(s);
+    }
+    fn formatted(&mut self, markup: &str, plain: &str) {
+        self.markup.push_str(markup);
+        self.plain.push_str(plain);
+    }
+}
 
 pub fn open(path: &Path) -> Result<Document> {
     let text =
@@ -15,72 +42,231 @@ pub fn open(path: &Path) -> Result<Document> {
     })
 }
 
-pub fn render(text: &str) -> String {
-    let mut out = String::new();
+pub fn render(text: &str) -> Article {
+    // OLD_FOOTNOTES includes the modern FOOTNOTES bit; remove only the legacy bit.
+    let options = Options::all() - (Options::ENABLE_OLD_FOOTNOTES - Options::ENABLE_FOOTNOTES);
+    let mut anchors = HashMap::new();
+    let run = render_events(&mut Parser::new_ext(text, options), &mut anchors);
+    Article {
+        markup: run.markup.trim_end().into(),
+        anchors,
+    }
+}
+
+fn render_events<'a>(
+    events: &mut dyn Iterator<Item = Event<'a>>,
+    anchors: &mut HashMap<String, usize>,
+) -> Run {
+    let mut out = Run::default();
     let mut lists = Vec::new();
-    for event in Parser::new_ext(
-        text,
-        Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS,
-    ) {
+    let mut links = Vec::new();
+    let mut heading = None;
+    while let Some(event) = events.next() {
         match event {
-            Event::Text(s) | Event::Html(s) | Event::InlineHtml(s) => {
-                out.push_str(&markup_escape_text(&s))
+            Event::Text(s) | Event::Html(s) | Event::InlineHtml(s) => out.text(&s),
+            Event::Code(s) | Event::InlineMath(s) => out.formatted(
+                &format!(
+                    "<span font_family=\"monospace\" foreground=\"#ebcb8b\" background=\"#2e3440\">{}</span>",
+                    esc(&s)
+                ),
+                &s,
+            ),
+            Event::DisplayMath(s) => {
+                out.markup.push_str("<tt>");
+                out.text(&s);
+                out.markup.push_str("</tt>");
+                out.text("\n\n");
             }
-            Event::Code(s) => out.push_str(&format!("<tt>{}</tt>", markup_escape_text(&s))),
-            Event::SoftBreak => out.push(' '),
-            Event::HardBreak => out.push('\n'),
-            Event::Rule => out.push_str("────────────\n\n"),
-            Event::TaskListMarker(done) => out.push_str(if done { "☑ " } else { "☐ " }),
+            Event::FootnoteReference(id) => {
+                let text = format!("[{id}]");
+                if links.is_empty() {
+                    out.formatted(&format!("<sup><a href=\"#fn-{}\">{}</a></sup>", esc(&id), esc(&text)), &text);
+                } else {
+                    out.formatted(&format!("<sup>{}</sup>", esc(&text)), &text);
+                }
+            }
+            Event::SoftBreak => out.text(" "),
+            Event::HardBreak => out.text("\n"),
+            Event::Rule => out.text("────────────\n\n"),
+            Event::TaskListMarker(done) => out.text(if done { "☑ " } else { "☐ " }),
             Event::Start(tag) => match tag {
-                Tag::Heading { level, .. } => out.push_str(&format!(
-                    "<span size=\"{}\" weight=\"bold\">",
-                    match level as u8 {
-                        1 => "xx-large",
-                        2 => "x-large",
-                        _ => "large",
+                Tag::CodeBlock(kind) => {
+                    let mut source = String::new();
+                    for e in &mut *events {
+                        match e {
+                            Event::Text(s) => source.push_str(&s),
+                            Event::End(TagEnd::CodeBlock) => break,
+                            _ => {}
+                        }
                     }
-                )),
-                Tag::Strong => out.push_str("<b>"),
-                Tag::Emphasis => out.push_str("<i>"),
-                Tag::Link { .. } => out.push_str("<u>"),
-                Tag::Strikethrough => out.push_str("<s>"),
-                Tag::BlockQuote(_) => out.push_str("│  <i>"),
-                Tag::CodeBlock(_) => out.push_str("<tt>"),
+                    let lang = match kind {
+                        CodeBlockKind::Fenced(ref info) => info.as_ref(),
+                        CodeBlockKind::Indented => "",
+                    };
+                    out.markup.push_str("<span font_family=\"monospace\" background=\"#2e3440\">");
+                    out.formatted(&code::highlight(&source, lang), &source);
+                    out.markup.push_str("</span>");
+                    out.text("\n");
+                }
+                Tag::Table(alignments) => table::render(&mut out, &alignments, events),
+                Tag::Heading { level, id, .. } => {
+                    heading = Some((id, out.plain.len()));
+                    let (size, color) = [
+                        ("xx-large", "#88c0d0"),
+                        ("x-large", "#81a1c1"),
+                        ("large", "#8fbcbb"),
+                        ("large", "#b48ead"),
+                        ("medium", "#a3be8c"),
+                        ("medium", "#d8dee9"),
+                    ][level as usize - 1];
+                    out.markup
+                        .push_str(&format!("<span size=\"{size}\" foreground=\"{color}\" weight=\"bold\">"));
+                }
+                Tag::Strong => out.markup.push_str("<b>"),
+                Tag::Emphasis => out.markup.push_str("<i>"),
+                Tag::Superscript => out.markup.push_str("<sup>"),
+                Tag::Subscript => out.markup.push_str("<sub>"),
+                Tag::Strikethrough => out.markup.push_str("<s>"),
+                Tag::Link {
+                    dest_url,
+                    title,
+                    link_type,
+                    ..
+                }
+                | Tag::Image {
+                    dest_url,
+                    title,
+                    link_type,
+                    ..
+                } => {
+                    let url = if link_type == LinkType::Email {
+                        format!("mailto:{dest_url}")
+                    } else {
+                        dest_url.into_string()
+                    };
+                    let active = links.is_empty() && !url.is_empty();
+                    if active {
+                        out.markup.push_str(&format!(
+                            "<a href=\"{}\" title=\"{}\">",
+                            esc(&url),
+                            esc(if title.is_empty() { &url } else { &title })
+                        ));
+                    }
+                    links.push((active, out.plain.len(), url));
+                }
+                Tag::BlockQuote(kind) => {
+                    let (name, color) = match kind {
+                        None => ("", "#8fbcbb"),
+                        Some(BlockQuoteKind::Note) => ("NOTE", "#81a1c1"),
+                        Some(BlockQuoteKind::Tip) => ("TIP", "#a3be8c"),
+                        Some(BlockQuoteKind::Important) => ("IMPORTANT", "#b48ead"),
+                        Some(BlockQuoteKind::Warning) => ("WARNING", "#ebcb8b"),
+                        Some(BlockQuoteKind::Caution) => ("CAUTION", "#bf616a"),
+                    };
+                    out.markup.push_str(&format!("<span foreground=\"{color}\">"));
+                    out.text("│  ");
+                    if !name.is_empty() {
+                        out.text(name);
+                        out.text("\n");
+                    }
+                }
                 Tag::List(n) => {
-                    if !out.is_empty() && !out.ends_with('\n') {
-                        out.push('\n');
+                    if !out.plain.is_empty() && !out.plain.ends_with('\n') {
+                        out.text("\n");
                     }
                     lists.push(n);
                 }
                 Tag::Item => {
-                    out.push_str(&"    ".repeat(lists.len().saturating_sub(1)));
+                    out.text(&"    ".repeat(lists.len().saturating_sub(1)));
                     if let Some(Some(n)) = lists.last_mut() {
-                        out.push_str(&format!("{n}.  "));
+                        out.text(&format!("{n}.  "));
                         *n = n.saturating_add(1);
                     } else {
-                        out.push_str("•  ");
+                        out.text("•  ");
                     }
                 }
-                _ => {}
+                Tag::FootnoteDefinition(id) => {
+                    anchors.insert(format!("fn-{id}"), out.plain.len());
+                    out.text(&format!("[{id}]  "));
+                }
+                Tag::DefinitionListTitle => out.markup.push_str("<b>"),
+                Tag::DefinitionListDefinition => out.text("    "),
+                Tag::MetadataBlock(kind) => {
+                    out.markup.push_str("<span font_family=\"monospace\" foreground=\"#8fbcbb\">");
+                    out.text(match kind {
+                        MetadataBlockKind::YamlStyle => "---\n",
+                        MetadataBlockKind::PlusesStyle => "+++\n",
+                    });
+                }
+                Tag::Paragraph | Tag::HtmlBlock | Tag::DefinitionList | Tag::TableHead | Tag::TableRow | Tag::TableCell => {}
             },
             Event::End(tag) => match tag {
-                TagEnd::Paragraph => out.push_str("\n\n"),
-                TagEnd::Heading(_) => out.push_str("</span>\n\n"),
-                TagEnd::Strong => out.push_str("</b>"),
-                TagEnd::Emphasis => out.push_str("</i>"),
-                TagEnd::Link => out.push_str("</u>"),
-                TagEnd::Strikethrough => out.push_str("</s>"),
-                TagEnd::BlockQuote(_) => out.push_str("</i>\n"),
-                TagEnd::CodeBlock => out.push_str("</tt>\n"),
+                TagEnd::Paragraph | TagEnd::DefinitionList | TagEnd::HtmlBlock => out.text("\n\n"),
+                TagEnd::Heading(_) => {
+                    if let Some((id, start)) = heading.take() {
+                        let name = id.map(|s| s.into_string()).unwrap_or_else(|| {
+                            out.plain[start..]
+                                .to_lowercase()
+                                .chars()
+                                .filter(|c| c.is_alphanumeric() || matches!(c, ' ' | '_' | '-'))
+                                .collect::<String>()
+                                .replace(' ', "-")
+                        });
+                        let mut key = name.clone();
+                        for n in 1.. {
+                            if !anchors.contains_key(&key) {
+                                break;
+                            }
+                            key = format!("{name}-{n}");
+                        }
+                        anchors.insert(key, start);
+                    }
+                    out.markup.push_str("</span>");
+                    out.text("\n\n");
+                }
+                TagEnd::Strong => out.markup.push_str("</b>"),
+                TagEnd::Emphasis => out.markup.push_str("</i>"),
+                TagEnd::Superscript => out.markup.push_str("</sup>"),
+                TagEnd::Subscript => out.markup.push_str("</sub>"),
+                TagEnd::Strikethrough => out.markup.push_str("</s>"),
+                TagEnd::Link | TagEnd::Image => {
+                    if let Some((active, start, url)) = links.pop() {
+                        if start == out.plain.len() {
+                            out.text(&url);
+                        }
+                        if active {
+                            out.markup.push_str("</a>");
+                        }
+                    }
+                }
+                TagEnd::BlockQuote(_) => {
+                    out.markup.push_str("</span>");
+                    out.text("\n");
+                }
                 TagEnd::List(_) => {
                     lists.pop();
-                    out.push('\n');
+                    out.text("\n");
                 }
-                TagEnd::Item if !out.ends_with('\n') => out.push('\n'),
-                _ => {}
+                TagEnd::Item | TagEnd::FootnoteDefinition | TagEnd::DefinitionListDefinition => {
+                    if !out.plain.ends_with('\n') {
+                        out.text("\n");
+                    }
+                }
+                TagEnd::DefinitionListTitle => {
+                    out.markup.push_str("</b>");
+                    out.text("\n");
+                }
+                TagEnd::MetadataBlock(kind) => {
+                    out.text(match kind {
+                        MetadataBlockKind::YamlStyle => "---",
+                        MetadataBlockKind::PlusesStyle => "+++",
+                    });
+                    out.markup.push_str("</span>");
+                    out.text("\n\n");
+                }
+                TagEnd::Table | TagEnd::TableHead | TagEnd::TableCell | TagEnd::TableRow | TagEnd::CodeBlock => {}
             },
-            _ => {}
         }
     }
-    out.trim_end().to_owned()
+    out
 }

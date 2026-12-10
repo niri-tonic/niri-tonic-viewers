@@ -5,10 +5,12 @@ Visionneuse GTK4 pour le bureau Niri. L’aperçu occupe les deux tiers de la fe
 | Fichier | Aperçu | Détails propres au format |
 | --- | --- | --- |
 | `.pdf` | Page ajustée à la fenêtre, sélecteur pour feuilleter le document | Nombre et format des pages, version PDF, titre et auteur si disponibles |
-| `.md`, `.markdown` | Titres hiérarchisés, paragraphes, listes, citations et code ; texte sélectionnable | Nombre de lignes et encodage UTF-8 |
+| `.md`, `.markdown` | Markdown en couleurs Nord, liens, tableaux, notes et coloration syntaxique des blocs de code | Nombre de lignes et encodage UTF-8 |
 | `.png` | Image ajustée sans déformation | Dimensions en pixels |
 
 L’inspecteur indique également le chemin, le suffixe, le poids, la date de modification et les permissions Unix.
+
+Le [document de démonstration](docs/markdown.md) permet de tester les syntaxes et la navigation. Le moteur Rust `pulldown-cmark` reconnaît CommonMark et ses extensions modernes (y compris les alertes, listes de définitions, tâches, notes, exposants, indices et métadonnées). `syntect` et `two-face` colorent les blocs avec le thème Nord et les grammaires embarquées, sans service externe. Le HTML et les formules restent lisibles en source ; les images sont représentées par leur texte alternatif cliquable.
 
 ## Utilisation
 

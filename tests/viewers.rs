@@ -16,7 +16,7 @@ fn configured_executable_returns_preview_and_details() {
     let path = Path::new("tests/fixtures/example.json");
     let doc = (registry.find(path).unwrap().load)(path).unwrap();
     assert_eq!(doc.details, [("Source".into(), "External".into())]);
-    assert!(matches!(doc.preview, Preview::Markup(ref m) if m.contains("<b>Preview</b>")));
+    assert!(matches!(doc.preview, Preview::Markup(ref m) if m.markup.contains("<b>Preview</b>")));
 }
 
 #[test]
@@ -37,10 +37,53 @@ fn registry_handles_case_unknown_formats_and_conflicts() {
 #[test]
 fn markdown_is_valid_markup_and_preserves_literal_content() {
     let markup = markdown::render("# Titre\n\n1. **gras** et `x < y`\n2. <script>texte</script>");
-    let (_, plain, _) = pango::parse_markup(&markup, '\0').unwrap();
-    assert!(markup.contains("xx-large"));
+    let (_, plain, _) = pango::parse_markup(&markup.markup, '\0').unwrap();
+    assert!(markup.markup.contains("xx-large"));
     assert!(plain.contains("2.  <script>texte</script>"));
     assert!(plain.contains("x < y"));
+}
+
+#[test]
+fn markdown_code_uses_language_grammars_without_changing_source() {
+    for (lang, code) in [
+        ("bash", "for x in a b; do echo \"$x\"; done"),
+        ("go", "func main() { fmt.Println(\"<Nord>\") }"),
+        ("rust", "fn main() { let n = 42; }"),
+    ] {
+        let doc = markdown::render(&format!("```{lang}\n{code}\n```"));
+        let colors: std::collections::BTreeSet<_> = doc
+            .markup
+            .split("foreground=\"")
+            .skip(1)
+            .map(|s| s.split('"').next().unwrap())
+            .collect();
+        assert!(colors.len() >= 3, "{lang}: {colors:?}");
+        let (_, plain, _) = pango::parse_markup(&doc.markup, '\0').unwrap();
+        assert_eq!(plain.trim_end(), code);
+    }
+    let doc = markdown::render("```unknown-format\n<x>&\n```");
+    assert!(!doc.markup.contains("foreground="));
+    assert!(doc.markup.contains("&lt;x&gt;&amp;"));
+}
+
+#[test]
+fn markdown_extensions_preserve_links_and_anchor_destinations() {
+    let doc = markdown::render(include_str!("../docs/markdown.md"));
+    for id in ["code", "notes", "tableau", "fn-nord"] {
+        assert!(doc.anchors.contains_key(id));
+        assert!(doc.markup.contains(&format!("href=\"#{id}\"")));
+    }
+    for text in [
+        "☑",
+        "☐",
+        "TIP",
+        "<sub>indice</sub>",
+        "<sup>exposant</sup>",
+        "│",
+        "href=\"../README.md\"",
+    ] {
+        assert!(doc.markup.contains(text), "{text}");
+    }
 }
 
 #[test]
