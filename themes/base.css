@@ -1,0 +1,14 @@
+window { background: @background@; color: @text@; }
+.app-content { padding: @spacing@px; }
+.column, .sidebar { background: @surface@; border-radius: @radius@px; padding: @spacing@px; }
+.category { color: @accent@; font-size: 0.85em; font-weight: 700; }
+.path { font-family: monospace; }
+.muted { color: @muted@; }
+.article { padding: 20px; font-size: 1.08em; }
+.error { color: @danger@; }
+button { background: transparent; color: @text@; box-shadow: none; border: 1px solid transparent; border-radius: 8px; padding: 6px 10px; }
+button:hover { background: @raised@; }
+button:disabled { opacity: 0.45; }
+button:focus-visible { outline: 2px solid @accent@; outline-offset: -2px; }
+.close-control:hover { background: @danger@; }
+scrolledwindow { border: none; }

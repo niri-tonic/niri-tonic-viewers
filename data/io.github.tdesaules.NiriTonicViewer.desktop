@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Niri Tonic Viewer
+GenericName=Document Viewer
+Comment=Preview documents and inspect their properties
+Exec=niri-tonic-viewer %F
+TryExec=niri-tonic-viewer
+Icon=io.github.tdesaules.NiriTonicViewer
+Terminal=false
+Categories=Office;Viewer;
+MimeType=application/pdf;text/markdown;image/png;
+StartupNotify=true

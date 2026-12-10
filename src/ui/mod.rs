@@ -1,0 +1,272 @@
+use crate::viewers::{Details, Preview, Registry};
+use gtk::{gdk, gio, glib, prelude::*};
+use std::{cell::Cell, os::unix::fs::MetadataExt, path::Path, rc::Rc};
+
+fn label(text: &str, class: &str) -> gtk::Label {
+    gtk::Label::builder()
+        .label(text)
+        .css_classes([class])
+        .xalign(0.)
+        .wrap(true)
+        .wrap_mode(gtk::pango::WrapMode::WordChar)
+        .selectable(true)
+        .build()
+}
+fn scroll(child: &impl IsA<gtk::Widget>) -> gtk::ScrolledWindow {
+    gtk::ScrolledWindow::builder()
+        .child(child)
+        .vexpand(true)
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .build()
+}
+fn message(text: &str, class: &str) -> gtk::Widget {
+    label(text, class).upcast()
+}
+fn details(path: &Path) -> Result<Details, String> {
+    let meta = path.metadata().map_err(|e| e.to_string())?;
+    if !meta.is_file() {
+        return Err("Select a regular file".into());
+    }
+    let date = glib::DateTime::from_unix_local(meta.mtime())
+        .and_then(|d| d.format("%Y-%m-%d %H:%M:%S %Z"))
+        .map(|s| s.to_string())
+        .unwrap_or_default();
+    Ok(vec![
+        ("Path".into(), path.display().to_string()),
+        (
+            "Extension".into(),
+            path.extension()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into(),
+        ),
+        (
+            "Size".into(),
+            format!("{} ({} B)", glib::format_size(meta.len()), meta.len()),
+        ),
+        ("Modified".into(), date),
+        (
+            "Permissions".into(),
+            format!("{:04o}", meta.mode() & 0o7777),
+        ),
+    ])
+}
+
+struct Panes {
+    workspace: gtk::Box,
+    sidebar: gtk::Box,
+    title: gtk::Label,
+    request: Cell<u64>,
+    registry: Rc<Registry>,
+}
+impl Panes {
+    fn show(&self, widget: gtk::Widget) {
+        if let Some(old) = self.workspace.first_child() {
+            self.workspace.remove(&old);
+        }
+        self.workspace.append(&widget);
+    }
+    fn open(self: &Rc<Self>, file: gio::File) {
+        let id = self.request.get() + 1;
+        self.request.set(id);
+        while let Some(w) = self.sidebar.first_child() {
+            self.sidebar.remove(&w);
+        }
+        self.title
+            .set_text(&file.basename().unwrap_or_default().to_string_lossy());
+        let Some(path) = file.path() else {
+            self.show(message("Only local files are supported", "error"));
+            return;
+        };
+        self.show(message("Loading…", "muted"));
+        let viewer = self.registry.find(&path);
+        let weak = Rc::downgrade(self);
+        glib::spawn_future_local(async move {
+            let result = gio::spawn_blocking(move || {
+                let mut fields = details(&path)?;
+                let doc = viewer
+                    .ok_or_else(|| "No viewer registered for this extension".to_string())
+                    .and_then(|v| {
+                        fields.insert(0, ("Type".into(), v.name.clone()));
+                        (v.load)(&path)
+                    });
+                Ok::<_, String>((fields, doc))
+            })
+            .await
+            .unwrap_or_else(|_| Err("Viewer stopped unexpectedly".into()));
+            let Some(ui) = weak.upgrade().filter(|ui| ui.request.get() == id) else {
+                return;
+            };
+            let (mut fields, doc) = result.unwrap_or_else(|e| (vec![], Err(e)));
+            let widget = match doc {
+                Ok(doc) => {
+                    fields.extend(doc.details);
+                    preview(doc.preview)
+                }
+                Err(e) => message(&e, "error"),
+            };
+            ui.show(widget);
+            for (key, value) in fields {
+                let group = gtk::Box::new(gtk::Orientation::Vertical, 4);
+                group.append(&label(&key, "category"));
+                group.append(&label(&value, if key == "Path" { "path" } else { "muted" }));
+                ui.sidebar.append(&group);
+            }
+        });
+    }
+}
+fn picture(texture: &gdk::Texture) -> gtk::Picture {
+    gtk::Picture::builder()
+        .paintable(texture)
+        .can_shrink(true)
+        .content_fit(gtk::ContentFit::Contain)
+        .vexpand(true)
+        .build()
+}
+fn preview(content: Preview) -> gtk::Widget {
+    match content {
+        Preview::Image(image) => picture(&image).upcast(),
+        Preview::Markup(text) => {
+            let article = label("", "article");
+            article.set_markup(&text);
+            article.set_max_width_chars(84);
+            article.set_halign(gtk::Align::Center);
+            article.set_valign(gtk::Align::Start);
+            scroll(&article).upcast()
+        }
+        Preview::Pages { first, count, load } => {
+            let pane = gtk::Box::new(gtk::Orientation::Vertical, 8);
+            let pic = picture(&first);
+            pane.append(&pic);
+            let bar = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+            bar.set_halign(gtk::Align::Center);
+            let page = gtk::SpinButton::with_range(1., count.max(2) as f64, 1.);
+            page.set_sensitive(count > 1);
+            let status = label(&format!("/ {count}"), "muted");
+            bar.append(&label("Page", "category"));
+            bar.append(&page);
+            bar.append(&status);
+            pane.append(&bar);
+            page.connect_value_changed(move |spin| {
+                let n = spin.value() as u32;
+                let (spin, pic, status, load) =
+                    (spin.clone(), pic.clone(), status.clone(), load.clone());
+                spin.set_sensitive(false);
+                status.set_text("Loading…");
+                glib::spawn_future_local(async move {
+                    match gio::spawn_blocking(move || load(n)).await {
+                        Ok(Ok(tex)) => {
+                            pic.set_paintable(Some(&tex));
+                            status.set_text(&format!("/ {count}"));
+                        }
+                        res => {
+                            pic.set_paintable(gdk::Paintable::NONE);
+                            status.set_text(
+                                &res.ok()
+                                    .and_then(Result::err)
+                                    .unwrap_or_else(|| "Page rendering failed".into()),
+                            );
+                        }
+                    }
+                    spin.set_sensitive(true);
+                });
+            });
+            pane.upcast()
+        }
+    }
+}
+
+pub fn window(app: &gtk::Application, registry: Rc<Registry>, initial: Option<gio::File>) {
+    let window = gtk::ApplicationWindow::builder()
+        .application(app)
+        .title("Niri Tonic Viewer")
+        .default_width(1120)
+        .default_height(720)
+        .width_request(420)
+        .height_request(300)
+        .decorated(false)
+        .build();
+    let root = gtk::Box::new(gtk::Orientation::Vertical, 12);
+    root.add_css_class("app-content");
+    let header = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    let open = gtk::Button::with_label("Open…");
+    open.set_action_name(Some("win.open"));
+    let title = label("Niri Tonic Viewer", "path");
+    title.set_wrap(false);
+    title.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
+    title.set_hexpand(true);
+    let close = gtk::Button::from_icon_name("window-close-symbolic");
+    close.set_tooltip_text(Some("Close window"));
+    close.add_css_class("close-control");
+    close.set_action_name(Some("win.close"));
+    header.append(&open);
+    header.append(&title);
+    header.append(&close);
+    root.append(&header);
+    let grid = gtk::Grid::builder()
+        .column_homogeneous(true)
+        .column_spacing(12)
+        .vexpand(true)
+        .build();
+    let workspace = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    workspace.add_css_class("column");
+    let sidebar = gtk::Box::new(gtk::Orientation::Vertical, 16);
+    let right = gtk::Box::new(gtk::Orientation::Vertical, 16);
+    right.add_css_class("sidebar");
+    right.append(&label("File details", "category"));
+    right.append(&scroll(&sidebar));
+    grid.attach(&workspace, 0, 0, 2, 1);
+    grid.attach(&right, 2, 0, 1, 1);
+    root.append(&grid);
+    window.set_child(Some(&root));
+    let ui = Rc::new(Panes {
+        workspace,
+        sidebar,
+        title,
+        registry,
+        request: Cell::new(0),
+    });
+    let filter = gtk::FileFilter::new();
+    filter.set_name(Some("Supported files"));
+    for ext in ui.registry.suffixes() {
+        filter.add_suffix(ext);
+    }
+    let filters = gio::ListStore::new::<gtk::FileFilter>();
+    filters.append(&filter);
+    let dialog = gtk::FileDialog::builder()
+        .filters(&filters)
+        .default_filter(&filter)
+        .build();
+    let action = gio::SimpleAction::new("open", None);
+    let parent = window.downgrade();
+    let panes = ui.clone();
+    action.connect_activate(move |_, _| {
+        let Some(parent) = parent.upgrade() else {
+            return;
+        };
+        let future = dialog.open_future(Some(&parent));
+        let panes = panes.clone();
+        glib::spawn_future_local(async move {
+            match future.await {
+                Ok(file) => panes.open(file),
+                Err(e) if e.matches(gtk::DialogError::Dismissed) => {}
+                Err(e) => panes.show(message(&e.to_string(), "error")),
+            }
+        });
+    });
+    window.add_action(&action);
+    let quit = gio::SimpleAction::new("close", None);
+    let parent = window.downgrade();
+    quit.connect_activate(move |_, _| {
+        if let Some(w) = parent.upgrade() {
+            w.close()
+        }
+    });
+    window.add_action(&quit);
+    if let Some(file) = initial {
+        ui.open(file);
+    } else {
+        ui.show(message("Open a file to preview it  ·  Ctrl+O", "muted"));
+    }
+    window.present();
+}

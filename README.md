@@ -1,0 +1,32 @@
+# Niri Tonic Viewer
+
+Visionneuse GTK4 pour le bureau Niri. L’aperçu occupe les deux tiers de la fenêtre ; l’inspecteur, le tiers droit. Le thème Nord, les polices Dank Material Shell et les panneaux arrondis reprennent les conventions de `niri-tonic-files`.
+
+| Fichier | Aperçu | Détails propres au format |
+| --- | --- | --- |
+| `.pdf` | Page ajustée à la fenêtre, sélecteur pour feuilleter le document | Nombre et format des pages, version PDF, titre et auteur si disponibles |
+| `.md`, `.markdown` | Titres hiérarchisés, paragraphes, listes, citations et code ; texte sélectionnable | Nombre de lignes et encodage UTF-8 |
+| `.png` | Image ajustée sans déformation | Dimensions en pixels |
+
+L’inspecteur indique également le chemin, le suffixe, le poids, la date de modification et les permissions Unix.
+
+## Utilisation
+
+Sous Fedora, installer Rust ≥ 1.92, Cargo, `gcc`, `gtk4-devel` (GTK ≥ 4.12), `poppler-utils` et `desktop-file-utils`.
+
+```sh
+cargo run --locked -- README.md
+cargo run --locked -- tests/fixtures/pages.pdf
+make check
+make install
+```
+
+Le test graphique facultatif s’exécute dans une session GTK avec `cargo test --locked --test window -- --ignored`. Il vérifie l’ouverture des trois formats, l’inspecteur et les proportions réelles des panneaux.
+
+Sans argument, ouvrir un fichier avec **Ctrl+O**. **Ctrl+W** ou **Échap** ferme la fenêtre. Plusieurs chemins en argument ouvrent plusieurs fenêtres. Après installation, la visionneuse est disponible dans « Ouvrir avec » pour les trois types MIME. Pour la choisir explicitement dans `niri-tonic-files`, ajouter par exemple `pdf: ["niri-tonic-viewer"]` sous `associations.extensions` dans sa configuration et placer le binaire dans le `PATH`.
+
+## Configuration et extensions
+
+La configuration est facultative : copier `config.example.yaml` vers `$XDG_CONFIG_HOME/niri-tonic-viewer/config.yaml` (par défaut `~/.config/niri-tonic-viewer/config.yaml`). Les thèmes YAML de version 1 de Files sont compatibles avec `appearance.theme`. Les trois lecteurs intégrés fonctionnent sans configuration.
+
+Voir [Ajouter un lecteur](docs/extensions.md) pour brancher un exécutable sans recompiler ou développer un module Rust intégré.
