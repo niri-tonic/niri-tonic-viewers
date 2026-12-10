@@ -1,5 +1,5 @@
 use super::{Panes, article_frames, label, scroll};
-use crate::viewers::markdown::{Article, BLOCK_GAP, Table};
+use crate::viewers::markdown::{Article, BLOCK_GAP, BlockAction, Table};
 use gtk::{gio, glib, graphene, prelude::*};
 use pulldown_cmark::Alignment;
 use std::{collections::HashMap, rc::Rc};
@@ -15,7 +15,7 @@ pub(super) fn page(doc: Article, file: &gio::File, ui: &Rc<Panes>) -> gtk::Widge
     let (mut markup_start, mut plain_start) = (0, 0);
     enum Boundary<'a> {
         Table(&'a Table),
-        Alert(Option<&'static str>),
+        Block(BlockAction),
         End,
     }
     let mut breaks: Vec<_> = doc
@@ -24,9 +24,9 @@ pub(super) fn page(doc: Article, file: &gio::File, ui: &Rc<Panes>) -> gtk::Widge
         .map(|t| (t.markup.start, t.plain.start, Boundary::Table(t)))
         .collect();
     breaks.extend(
-        doc.alert_edges
+        doc.block_edges
             .iter()
-            .map(|e| (e.markup, e.plain, Boundary::Alert(e.name))),
+            .map(|e| (e.markup, e.plain, Boundary::Block(e.action))),
     );
     // Close the preceding card before consuming a table at the same offset.
     breaks.sort_by_key(|b| (b.0, matches!(b.2, Boundary::Table(_))));
@@ -83,14 +83,19 @@ pub(super) fn page(doc: Article, file: &gio::File, ui: &Rc<Panes>) -> gtk::Widge
                 parent.append(&grid(table, &doc.markup, &mut labels));
                 (markup_start, plain_start) = (table.markup.end, table.plain.end);
             }
-            Boundary::Alert(Some(name)) => {
+            Boundary::Block(BlockAction::Rule) => {
+                let rule = gtk::Separator::new(gtk::Orientation::Horizontal);
+                rule.add_css_class("markdown-rule");
+                parent.append(&rule);
+            }
+            Boundary::Block(BlockAction::OpenAlert(name)) => {
                 let card = gtk::Box::new(gtk::Orientation::Vertical, BLOCK_GAP);
                 card.add_css_class("markdown-alert");
                 card.add_css_class(&name.to_ascii_lowercase());
                 parent.append(&card);
                 containers.push(card);
             }
-            Boundary::Alert(None) => {
+            Boundary::Block(BlockAction::CloseAlert) => {
                 containers.pop();
             }
             Boundary::End => {}

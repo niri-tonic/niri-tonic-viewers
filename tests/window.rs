@@ -118,6 +118,12 @@ fn windows_show_preview_and_file_details() {
                                 .filter(|w| w.has_css_class("markdown-code-frame"))
                                 .collect();
                             assert_eq!(frames.len(), 3);
+                            let rule = children
+                                .iter()
+                                .find(|w| w.has_css_class("markdown-rule"))
+                                .unwrap();
+                            assert_eq!(rule.width(), rule.parent().unwrap().width());
+                            assert!(rule.width() > 0);
                             let rows: Vec<_> = children
                                 .iter()
                                 .filter(|w| w.has_css_class("markdown-table-row"))

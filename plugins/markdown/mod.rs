@@ -23,14 +23,20 @@ pub struct Article {
     pub inline_code: Vec<Range<usize>>,
     pub link_hints: Vec<LinkHint>,
     pub tables: Vec<Table>,
-    pub alert_edges: Vec<AlertEdge>,
+    pub block_edges: Vec<BlockEdge>,
 }
 
-pub struct AlertEdge {
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum BlockAction {
+    OpenAlert(&'static str),
+    CloseAlert,
+    Rule,
+}
+
+pub struct BlockEdge {
     pub markup: usize,
     pub plain: usize,
-    /// Opening a named alert, or closing the current one.
-    pub name: Option<&'static str>,
+    pub action: BlockAction,
 }
 
 #[derive(Clone)]
@@ -47,7 +53,7 @@ struct Run {
     inline_code: Vec<Range<usize>>,
     link_hints: Vec<LinkHint>,
     tables: Vec<Table>,
-    alert_edges: Vec<AlertEdge>,
+    block_edges: Vec<BlockEdge>,
     pending_breaks: u8,
 }
 impl Run {
@@ -60,7 +66,7 @@ impl Run {
         if breaks == 0
             || self.plain.is_empty()
             || self
-                .alert_edges
+                .block_edges
                 .last()
                 .is_some_and(|e| e.plain == self.plain.len())
             || self
@@ -102,15 +108,15 @@ impl Run {
         self.plain.push_str(plain);
     }
 
-    fn alert_edge(&mut self, name: Option<&'static str>, outer_quotes: &[&str]) {
+    fn block_edge(&mut self, action: BlockAction, outer_quotes: &[&str]) {
         // Each GTK text widget needs balanced markup on both sides of the card.
         for _ in outer_quotes {
             self.markup.push_str("</span>");
         }
-        self.alert_edges.push(AlertEdge {
+        self.block_edges.push(BlockEdge {
             markup: self.markup.len(),
             plain: self.plain.len(),
-            name,
+            action,
         });
         for color in outer_quotes {
             self.markup
@@ -169,7 +175,7 @@ pub fn render(text: &str) -> Article {
         inline_code: run.inline_code,
         link_hints: run.link_hints,
         tables: run.tables,
-        alert_edges: run.alert_edges,
+        block_edges: run.block_edges,
     }
 }
 
@@ -185,8 +191,11 @@ fn render_events<'a>(
     let mut heading = None;
     let mut quotes = Vec::new();
     while let Some(event) = events.next() {
-        if matches!(event, Event::Start(Tag::Table(_) | Tag::BlockQuote(_))) {
-            // The GTK box supplies the same gap around native tables.
+        if matches!(
+            event,
+            Event::Rule | Event::Start(Tag::Table(_) | Tag::BlockQuote(_))
+        ) {
+            // The GTK box supplies the gap around native block widgets.
             out.pending_breaks = 0;
         } else if !matches!(event, Event::End(_)) {
             if matches!(event, Event::Start(Tag::List(_))) {
@@ -237,10 +246,7 @@ fn render_events<'a>(
             }
             Event::SoftBreak => out.text(" "),
             Event::HardBreak => out.text("\n"),
-            Event::Rule => {
-                out.text("────────────");
-                out.separate(2);
-            }
+            Event::Rule => out.block_edge(BlockAction::Rule, &quotes),
             Event::TaskListMarker(done) => {
                 if done {
                     out.marker("☑  ", "#a3be8c");
@@ -342,7 +348,7 @@ fn render_events<'a>(
                         Some(BlockQuoteKind::Warning) => ("WARNING", "#ebcb8b"),
                         Some(BlockQuoteKind::Caution) => ("CAUTION", "#bf616a"),
                     };
-                    out.alert_edge(Some(name), &quotes);
+                    out.block_edge(BlockAction::OpenAlert(name), &quotes);
                     out.markup.push_str("<span foreground=\"#eceff4\">");
                     quotes.push("#eceff4");
                     if kind.is_some() {
@@ -428,7 +434,7 @@ fn render_events<'a>(
                 TagEnd::BlockQuote(_) => {
                     quotes.pop();
                     out.markup.push_str("</span>");
-                    out.alert_edge(None, &quotes);
+                    out.block_edge(BlockAction::CloseAlert, &quotes);
                     out.separate(2);
                 }
                 TagEnd::List(_) => {

@@ -109,8 +109,17 @@ fn markdown_extensions_preserve_links_and_anchor_destinations() {
         assert!(doc.markup.contains(text), "{text}");
     }
     assert_eq!(
-        doc.alert_edges.iter().map(|e| e.name).collect::<Vec<_>>(),
-        [Some("TIP"), None, Some("QUOTE"), None]
+        doc.block_edges.iter().map(|e| e.action).collect::<Vec<_>>(),
+        {
+            use markdown::BlockAction::*;
+            [
+                OpenAlert("TIP"),
+                CloseAlert,
+                OpenAlert("QUOTE"),
+                CloseAlert,
+                Rule,
+            ]
+        }
     );
     assert!(!doc.markup.contains("│"));
 }
