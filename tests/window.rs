@@ -27,7 +27,7 @@ fn windows_show_preview_and_file_details() {
     for (file, field) in [
         ("README.md", "UTF-8"),
         ("tests/fixtures/pixel.png", "2 × 1 px"),
-        ("tests/fixtures/pages.pdf", "Pages"),
+        ("tests/fixtures/pages.pdf", "PAGES"),
     ] {
         ui::window(&app, registry.clone(), Some(gio::File::for_path(file)));
         let win = app.active_window().unwrap();
