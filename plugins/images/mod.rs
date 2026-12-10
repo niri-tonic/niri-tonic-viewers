@@ -1,29 +1,30 @@
 use super::{Document, Preview, Registry, Result, output};
 use gtk::{gdk, glib, prelude::*};
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits};
-use std::{fs::File, io::BufReader, path::Path, process::Command};
+use std::{
+    fs::File,
+    io::{BufReader, Read},
+    path::Path,
+    process::Command,
+};
+
+const RASTERS: &[(&str, &[&str], ImageFormat)] = &[
+    ("PNG", &["png", "pgg"], ImageFormat::Png),
+    ("JPEG", &["jpg", "jpeg", "jpe"], ImageFormat::Jpeg),
+    ("GIF", &["gif"], ImageFormat::Gif),
+    ("TIFF", &["tif", "tiff"], ImageFormat::Tiff),
+    ("BMP", &["bmp", "bpm"], ImageFormat::Bmp),
+    ("WebP", &["webp"], ImageFormat::WebP),
+    (
+        "Netpbm",
+        &["pnm", "ppm", "pgm", "pbm", "pam"],
+        ImageFormat::Pnm,
+    ),
+];
 
 pub(super) fn register(registry: &mut Registry) -> Result<()> {
-    registry.add("PNG".into(), ["png", "pgg"], |p| {
-        png(std::fs::read(p).map_err(|e| e.to_string())?).map(document)
-    })?;
-    for (name, suffixes, format) in [
-        ("JPEG", &["jpg", "jpeg", "jpe"][..], ImageFormat::Jpeg),
-        ("GIF", &["gif"], ImageFormat::Gif),
-        ("TIFF", &["tif", "tiff"], ImageFormat::Tiff),
-        ("BMP", &["bmp", "bpm"], ImageFormat::Bmp),
-        ("WebP", &["webp"], ImageFormat::WebP),
-        (
-            "Netpbm",
-            &["pnm", "ppm", "pgm", "pbm", "pam"],
-            ImageFormat::Pnm,
-        ),
-    ] {
-        registry.add(name.into(), suffixes, move |p| {
-            raster(p, format)
-                .map(document)
-                .map_err(|e| format!("{name}: {e}"))
-        })?;
+    for &(name, suffixes, _) in RASTERS {
+        registry.add(name.into(), suffixes, open_raster)?;
     }
     registry.add(
         "Camera RAW".into(),
@@ -33,6 +34,29 @@ pub(super) fn register(registry: &mut Registry) -> Result<()> {
         ],
         raw,
     )
+}
+
+fn open_raster(path: &Path) -> Result<Document> {
+    let reader = ImageReader::new(BufReader::new(File::open(path).map_err(|e| e.to_string())?))
+        .with_guessed_format()
+        .map_err(|e| e.to_string())?;
+    let &(name, _, format) = RASTERS
+        .iter()
+        .find(|(_, _, f)| Some(*f) == reader.format())
+        .ok_or("Unrecognized or unsupported image format")?;
+    let texture = if format == ImageFormat::Png {
+        let mut bytes = Vec::new();
+        reader
+            .into_inner()
+            .read_to_end(&mut bytes)
+            .map_err(|e| e.to_string())?;
+        png(bytes)?
+    } else {
+        raster(reader).map_err(|e| format!("{name}: {e}"))?
+    };
+    let mut doc = document(texture);
+    doc.details.push(("Type".into(), name.into()));
+    Ok(doc)
 }
 
 fn document(image: gdk::Texture) -> Document {
@@ -52,9 +76,8 @@ fn png(bytes: Vec<u8>) -> Result<gdk::Texture> {
     gdk::Texture::from_bytes(&glib::Bytes::from_owned(bytes)).map_err(|e| e.to_string())
 }
 
-fn raster(path: &Path, format: ImageFormat) -> image::ImageResult<gdk::Texture> {
-    let input = BufReader::new(File::open(path)?);
-    let mut decoder = ImageReader::with_format(input, format).into_decoder()?;
+fn raster(reader: ImageReader<BufReader<File>>) -> image::ImageResult<gdk::Texture> {
+    let mut decoder = reader.into_decoder()?;
     let (w, h) = decoder.dimensions();
     if w == 0 || h == 0 {
         return Err(image::ImageError::Parameter(

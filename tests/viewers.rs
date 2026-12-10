@@ -178,6 +178,18 @@ fn png_is_decoded_with_its_dimensions() {
 }
 
 #[test]
+fn jpeg_with_png_suffix_uses_its_contents_and_orientation() {
+    let path = Path::new("tests/fixtures/images/jpeg-as-png.png");
+    let reader = Registry::new(vec![]).unwrap().find(path).unwrap();
+    let doc = (reader.load)(path).unwrap();
+    assert!(doc.details.contains(&("Type".into(), "JPEG".into())));
+    assert!(
+        doc.details
+            .contains(&("Dimensions".into(), "40 × 80 px".into()))
+    );
+}
+
+#[test]
 fn raster_formats_decode_and_report_oriented_dimensions() {
     let registry = Registry::new(vec![]).unwrap();
     for (name, kind, w, h) in [

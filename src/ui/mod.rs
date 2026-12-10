@@ -148,8 +148,16 @@ impl Panes {
                 let doc = viewer
                     .ok_or_else(|| "No viewer registered for this extension".to_string())
                     .and_then(|v| {
-                        fields.insert(0, ("Type".into(), v.name.clone()));
-                        (v.load)(&path)
+                        let mut doc = (v.load)(&path);
+                        let detected = doc.as_mut().ok().and_then(|d| {
+                            let i = d.details.iter().position(|(k, _)| k == "Type")?;
+                            Some(d.details.remove(i).1)
+                        });
+                        fields.insert(
+                            0,
+                            ("Type".into(), detected.unwrap_or_else(|| v.name.clone())),
+                        );
+                        doc
                     });
                 Ok::<_, String>((fields, doc))
             })
