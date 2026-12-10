@@ -110,7 +110,7 @@ fn markdown_extensions_preserve_links_and_anchor_destinations() {
     }
     assert_eq!(
         doc.alert_edges.iter().map(|e| e.name).collect::<Vec<_>>(),
-        [Some("TIP"), None]
+        [Some("TIP"), None, Some("QUOTE"), None]
     );
     assert!(!doc.markup.contains("│"));
 }

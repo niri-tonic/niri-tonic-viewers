@@ -140,6 +140,15 @@ fn windows_show_preview_and_file_details() {
                                 .find(|l| l.text().starts_with("TIP\n"))
                                 .unwrap();
                             assert_eq!(body.justify(), gtk::Justification::Center);
+                            let quote = children.iter().find(|w| w.has_css_class("quote")).unwrap();
+                            let text = widgets(quote.clone())
+                                .into_iter()
+                                .filter_map(|w| w.downcast::<gtk::Label>().ok())
+                                .find(|l| l.text().starts_with("Une citation"))
+                                .unwrap();
+                            assert_eq!(text.xalign(), 0.);
+                            assert_eq!(text.justify(), gtk::Justification::Left);
+                            assert!(text.label().contains("<b>du gras</b>"));
                             let bottom = rows.last().unwrap().compute_bounds(area).unwrap();
                             let y = notes
                                 .compute_point(
@@ -214,12 +223,12 @@ fn windows_show_preview_and_file_details() {
 
 fn verify_markdown_block_spacing() {
     use niri_tonic_viewer::viewers::markdown::{BLOCK_GAP, render};
-    let doc = render("# Grand\n\n###### Petit\n\n> Citation\n\n- Un\n- Deux\n\nParagraphe");
+    let doc = render("# Grand\n\n###### Petit\n\nTexte\n\n- Un\n- Deux\n\nParagraphe");
     let label = gtk::Label::new(None);
     label.set_markup(&doc.markup);
     assert_eq!(
         label.text(),
-        "Grand\n\nPetit\n\n│  Citation\n\n•  Un\n•  Deux\n\nParagraphe"
+        "Grand\n\nPetit\n\nTexte\n\n•  Un\n•  Deux\n\nParagraphe"
     );
     let layout = label.layout();
     let mut iter = layout.iter();

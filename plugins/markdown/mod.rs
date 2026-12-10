@@ -170,10 +170,7 @@ fn render_events<'a>(
     let mut heading = None;
     let mut quotes = Vec::new();
     while let Some(event) = events.next() {
-        if matches!(
-            event,
-            Event::Start(Tag::Table(_) | Tag::BlockQuote(Some(_)))
-        ) {
+        if matches!(event, Event::Start(Tag::Table(_) | Tag::BlockQuote(_))) {
             // The GTK box supplies the same gap around native tables.
             out.pending_breaks = 0;
         } else if !matches!(event, Event::End(_)) {
@@ -274,7 +271,7 @@ fn render_events<'a>(
                         ("medium", "#d8dee9"),
                     ][level as usize - 1];
                     out.markup.push_str(&format!(
-                        "<span size=\"{size}\" foreground=\"{color}\" weight=\"bold\">"
+                        "<span font_family=\"Geist Pixel Square,Geist Pixel,Geist,sans-serif\" size=\"{size}\" foreground=\"{color}\" weight=\"bold\">"
                     ));
                 }
                 Tag::Strong => out.markup.push_str("<b>"),
@@ -311,24 +308,19 @@ fn render_events<'a>(
                 }
                 Tag::BlockQuote(kind) => {
                     let (name, color) = match kind {
-                        None => ("", "#8fbcbb"),
+                        None => ("QUOTE", "#81a1c1"),
                         Some(BlockQuoteKind::Note) => ("NOTE", "#81a1c1"),
                         Some(BlockQuoteKind::Tip) => ("TIP", "#a3be8c"),
                         Some(BlockQuoteKind::Important) => ("IMPORTANT", "#b48ead"),
                         Some(BlockQuoteKind::Warning) => ("WARNING", "#ebcb8b"),
                         Some(BlockQuoteKind::Caution) => ("CAUTION", "#bf616a"),
                     };
+                    out.alert_edge(Some(name), &quotes);
+                    out.markup.push_str("<span foreground=\"#eceff4\">");
+                    quotes.push("#eceff4");
                     if kind.is_some() {
-                        out.alert_edge(Some(name), &quotes);
-                        out.markup.push_str("<span foreground=\"#eceff4\">");
-                        quotes.push("#eceff4");
                         out.formatted(&format!("<span foreground=\"{color}\" weight=\"bold\" letter_spacing=\"1536\">{name}</span>"),name);
                         out.text("\n");
-                    } else {
-                        out.markup
-                            .push_str(&format!("<span foreground=\"{color}\">"));
-                        quotes.push(color);
-                        out.text("│  ");
                     }
                 }
                 Tag::List(n) => {
@@ -407,12 +399,10 @@ fn render_events<'a>(
                         }
                     }
                 }
-                TagEnd::BlockQuote(kind) => {
+                TagEnd::BlockQuote(_) => {
                     quotes.pop();
                     out.markup.push_str("</span>");
-                    if kind.is_some() {
-                        out.alert_edge(None, &quotes);
-                    }
+                    out.alert_edge(None, &quotes);
                     out.separate(2);
                 }
                 TagEnd::List(_) => {

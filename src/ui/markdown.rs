@@ -37,7 +37,8 @@ pub(super) fn page(doc: Article, file: &gio::File, ui: &Rc<Panes>) -> gtk::Widge
         let markup = doc.markup[markup_start..markup_end].trim_end();
         if !markup.is_empty() {
             let prose = label("", "article");
-            if containers.len() > 1 {
+            let quote = parent.has_css_class("quote");
+            if containers.len() > 1 && !quote {
                 prose.set_xalign(0.5);
                 prose.set_justify(gtk::Justification::Center);
             }
@@ -62,7 +63,11 @@ pub(super) fn page(doc: Article, file: &gio::File, ui: &Rc<Panes>) -> gtk::Widge
                 .map(|r| r.start - plain_start..r.end - plain_start)
                 .collect();
             article_frames::add_inline(&section, &prose, inline);
-            section.set_halign(gtk::Align::Center);
+            section.set_halign(if quote {
+                gtk::Align::Fill
+            } else {
+                gtk::Align::Center
+            });
             parent.append(&section);
             labels.push(prose);
         }

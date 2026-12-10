@@ -52,6 +52,8 @@ fn saluer(nom: &str) -> String {
 > Le premier mot après les trois accents graves choisit la grammaire.
 > Sans langage reconnu, le code reste en monospace.
 
+> Une citation avec **du gras** reste alignée à gauche dans son encadré bleu.
+
 - [x] Lire la note de bas de page[^nord].
 - [ ] Tester une liste imbriquée :
   1. Sélectionner une ligne.
