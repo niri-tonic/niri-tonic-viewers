@@ -115,15 +115,18 @@ pub(super) fn view(
     stack.add_named(&pane, Some("rendered"));
     let raw = selectable_label(&source, "markdown-source");
     raw.set_valign(gtk::Align::Start);
-    let body = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    raw.set_yalign(0.);
+    let body = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     let close = gtk::Button::from_icon_name("window-close-symbolic");
-    close.set_halign(gtk::Align::End);
+    close.set_valign(gtk::Align::Start);
     close.set_tooltip_text(Some("Close source view (Ctrl+S)"));
     close.set_action_name(Some("doc.source"));
-    body.append(&close);
     let raw_page = gtk::Overlay::new();
     raw_page.set_child(Some(&raw));
-    body.append(&scroll(&raw_page));
+    let source_scroll = scroll(&raw_page);
+    source_scroll.set_hexpand(true);
+    body.append(&source_scroll);
+    body.append(&close);
     stack.add_named(&body, Some("source"));
     stack.set_visible_child_name("rendered");
     let doc = Rc::new(Document {

@@ -329,11 +329,23 @@ fn verify_reader_menu(label: &gtk::Label, file: &str) {
         .find(|l| l.has_css_class("markdown-source"))
         .unwrap();
     let deadline = Instant::now() + Duration::from_secs(2);
-    while !raw.is_mapped() {
+    while !raw.is_mapped() || raw.width() == 0 {
         assert!(Instant::now() < deadline, "View Source did not open");
         glib::MainContext::default().iteration(false);
     }
     assert_eq!(raw.text(), source);
+    let stack = raw.ancestor(gtk::Stack::static_type()).unwrap();
+    let first_line = raw
+        .compute_point(
+            &stack,
+            &gtk::graphene::Point::new(0., raw.layout_offsets().1 as f32),
+        )
+        .unwrap();
+    assert!(
+        (0.0..=9.0).contains(&first_line.y()),
+        "First source line starts at {} px",
+        first_line.y()
+    );
     raw.select_region(0, 6);
     act("doc.copy");
     assert_eq!(copied(), source.chars().take(6).collect::<String>());
