@@ -110,6 +110,8 @@ fn grid(table: &Table, markup: &str, labels: &mut Vec<gtk::Label>) -> gtk::Scrol
         grid.attach(&bg, 0, i as i32, table.columns.len() as i32, 1);
         for (j, alignment) in table.columns.iter().enumerate() {
             let cell = label("", "markdown-cell");
+            // Keep the label's own padding even when another cell wraps.
+            cell.set_valign(gtk::Align::Center);
             let range = row.get(j).cloned().unwrap_or(Range::default());
             cell.set_markup(&markup[range]);
             if i == 0 {

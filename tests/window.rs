@@ -77,6 +77,13 @@ fn windows_show_preview_and_file_details() {
                         for (i, c) in cells.iter().enumerate() {
                             assert_eq!(c.xalign(), [0., 0.5, 1.][i % 3]);
                             let (_, bounds) = c.layout().pixel_extents();
+                            let box_height = c.compute_bounds(area).unwrap().height();
+                            assert_eq!(
+                                box_height as i32 - bounds.height(),
+                                12,
+                                "Vertical padding of {}",
+                                c.text()
+                            );
                             assert!(
                                 bounds.width() <= c.width() + 1
                                     && bounds.height() <= c.height() + 1,
