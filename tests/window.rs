@@ -449,17 +449,19 @@ fn verify_find(win: &gtk::Window) {
         .filter_map(|w| w.downcast::<gtk::Label>().ok())
         .find(|l| l.text() == "Quantité")
         .unwrap();
-    assert!(cell.attributes().is_some());
+    let highlighted = || {
+        widgets(cell.parent().unwrap())
+            .iter()
+            .any(|w| w.widget_name() == "markdown-match")
+    };
+    assert!(highlighted());
     action.activate(None);
     assert!(!dialog.is_visible());
-    assert!(cell.attributes().is_none());
+    assert!(!highlighted());
     win.downcast_ref::<gtk::ApplicationWindow>()
         .unwrap()
         .lookup_action("find-next")
         .unwrap()
         .activate(None);
-    assert!(
-        cell.attributes().is_some(),
-        "Navigate the last query after closing Find"
-    );
+    assert!(highlighted(), "Navigate the last query after closing Find");
 }

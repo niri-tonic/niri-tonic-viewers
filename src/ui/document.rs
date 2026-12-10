@@ -121,7 +121,9 @@ pub(super) fn view(
     close.set_tooltip_text(Some("Close source view (Ctrl+S)"));
     close.set_action_name(Some("doc.source"));
     body.append(&close);
-    body.append(&scroll(&raw));
+    let raw_page = gtk::Overlay::new();
+    raw_page.set_child(Some(&raw));
+    body.append(&scroll(&raw_page));
     stack.add_named(&body, Some("source"));
     stack.set_visible_child_name("rendered");
     let doc = Rc::new(Document {
@@ -236,7 +238,7 @@ impl Document {
         self.search.clear_highlight();
         self.selection.replace(Selection::Native);
         for l in &self.labels {
-            l.set_attributes(None);
+            super::article_frames::highlight(l, "markdown-selection", None);
             if l.selection_bounds().is_some() {
                 l.select_region(0, 0);
             }
@@ -275,16 +277,7 @@ impl Document {
             if l.selection_bounds().is_some() {
                 l.select_region(0, 0);
             }
-            if r.is_empty() {
-                l.set_attributes(None);
-            } else {
-                let attrs = pango::AttrList::new();
-                let mut color = pango::AttrColor::new_background(0x4c4c, 0x5656, 0x6a6a);
-                color.set_start_index(r.start as u32);
-                color.set_end_index(r.end as u32);
-                attrs.insert(color);
-                l.set_attributes(Some(&attrs));
-            }
+            super::article_frames::highlight(l, "markdown-selection", (!r.is_empty()).then_some(r));
         }
         self.selection.replace(selection);
     }

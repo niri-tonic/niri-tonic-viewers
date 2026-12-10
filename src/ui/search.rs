@@ -247,7 +247,7 @@ struct Matches {
     hits: Vec<(gtk::Label, Range<usize>)>,
     current: usize,
     empty_query: bool,
-    previous_paint: Option<(gtk::Label, Option<pango::AttrList>)>,
+    previous_paint: Option<gtk::Label>,
 }
 impl Matches {
     fn query(&mut self, labels: &[gtk::Label], query: &str) {
@@ -289,8 +289,8 @@ impl Matches {
         self.highlight();
     }
     fn unhighlight(&mut self) {
-        if let Some((label, original)) = self.previous_paint.take() {
-            label.set_attributes(original.as_ref());
+        if let Some(label) = self.previous_paint.take() {
+            super::article_frames::highlight(&label, "markdown-match", None);
         }
     }
     fn highlight(&mut self) {
@@ -298,18 +298,8 @@ impl Matches {
         let Some((label, range)) = self.hits.get(self.current) else {
             return;
         };
-        let original = label.attributes();
-        let attrs = original.as_ref().and_then(|a| a.copy()).unwrap_or_default();
-        self.previous_paint = Some((label.clone(), original));
-        for mut attr in [
-            pango::AttrColor::new_background(0xebeb, 0xcbcb, 0x8b8b),
-            pango::AttrColor::new_foreground(0x2e2e, 0x3434, 0x4040),
-        ] {
-            attr.set_start_index(range.start as u32);
-            attr.set_end_index(range.end as u32);
-            attrs.change(attr);
-        }
-        label.set_attributes(Some(&attrs));
+        self.previous_paint = Some(label.clone());
+        super::article_frames::highlight(label, "markdown-match", Some(range.clone()));
         let rect = label.layout().index_to_pos(range.start as i32);
         let (x, y) = label.layout_offsets();
         let point = graphene::Point::new(

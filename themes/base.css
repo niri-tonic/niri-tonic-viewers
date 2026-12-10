@@ -17,6 +17,8 @@ window { background: @background@; color: @text@; font-family: "Comfortaa", sans
 .markdown-alert.caution { border-color: @danger@; }
 .markdown-code-frame { background-color: @background@; border: 1px solid @border@; border-radius: @radius@px; }
 .markdown-inline-code { background-color: @background@; border: 1px solid @border@; border-radius: 4px; }
+.markdown-selection { background-color: @border@; }
+.markdown-match { background-color: alpha(#ebcb8b, 0.35); border-bottom: 2px solid #ebcb8b; }
 .markdown-table-row { background-color: @surface@; border: 1px solid @border@; border-top-width: 0; }
 .markdown-table-row.alternate { background-color: @raised@; }
 .markdown-table-row.header { background-color: @background@; border-top-width: 1px; border-top-left-radius: @radius@px; border-top-right-radius: @radius@px; }

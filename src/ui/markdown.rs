@@ -194,14 +194,12 @@ fn grid(
             cell.set_justify(justify);
             cell.set_max_width_chars(24);
             cell.set_width_request(64);
-            if let Some(content) = content.filter(|c| !c.inline_code.is_empty()) {
-                let overlay = gtk::Overlay::new();
-                overlay.set_child(Some(&cell));
+            let overlay = gtk::Overlay::new();
+            overlay.set_child(Some(&cell));
+            if let Some(content) = content {
                 article_frames::add_inline(&overlay, &cell, content.inline_code.clone());
-                grid.attach(&overlay, j as i32, i as i32, 1, 1);
-            } else {
-                grid.attach(&cell, j as i32, i as i32, 1, 1);
             }
+            grid.attach(&overlay, j as i32, i as i32, 1, 1);
             labels.push(cell);
             offsets.push(content.map_or(table.plain.end, |c| c.plain_start));
         }

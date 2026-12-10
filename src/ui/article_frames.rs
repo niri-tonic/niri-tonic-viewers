@@ -4,20 +4,53 @@ use std::{collections::HashMap, ops::Range};
 
 /// Paint CSS badges behind the real text, using one rectangle per visual
 /// fragment so wrapping, bidi, alignment and clipboard offsets stay intact.
-#[allow(deprecated)] // GTK 4 style-context drawing into a Cairo drawing area.
 pub(super) fn add_inline(parent: &gtk::Overlay, label: &gtk::Label, spans: Vec<Range<usize>>) {
+    draw_spans(parent, label, spans, "markdown-inline-code", 4.);
+}
+
+/// Keep transient highlights separate from GtkLabel's parsed markup. With
+/// linkless markup GTK can merge extra attributes into the markup's own list.
+pub(super) fn highlight(label: &gtk::Label, class: &str, range: Option<Range<usize>>) {
+    let Some(parent) = label.parent().and_downcast::<gtk::Overlay>() else {
+        return;
+    };
+    draw_spans(&parent, label, range.into_iter().collect(), class, 0.);
+}
+
+#[allow(deprecated)] // GTK 4 style-context drawing into a Cairo drawing area.
+fn draw_spans(
+    parent: &gtk::Overlay,
+    label: &gtk::Label,
+    spans: Vec<Range<usize>>,
+    class: &str,
+    inset: f64,
+) {
+    let mut child = parent.first_child();
+    let mut existing = None;
+    while let Some(w) = child {
+        child = w.next_sibling();
+        if w.widget_name() == class {
+            existing = w.downcast::<gtk::DrawingArea>().ok();
+            break;
+        }
+    }
     if spans.is_empty() {
+        if let Some(layer) = existing {
+            parent.remove_overlay(&layer);
+        }
         return;
     }
-    let layer = gtk::DrawingArea::builder()
-        .can_target(false)
-        .accessible_role(gtk::AccessibleRole::Presentation)
-        .build();
-    parent.add_overlay(&layer);
-    layer.insert_before(parent, Some(label));
-    let style = gtk::Box::builder()
-        .css_classes(["markdown-inline-code"])
-        .build();
+    let layer = existing.unwrap_or_else(|| {
+        let layer = gtk::DrawingArea::builder()
+            .name(class)
+            .can_target(false)
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build();
+        parent.add_overlay(&layer);
+        layer.insert_before(parent, Some(label));
+        layer
+    });
+    let style = gtk::Box::builder().css_classes([class]).build();
     let label = label.clone();
     layer.set_draw_func(move |area, cr, _, _| {
         let Some(origin) = label.compute_point(area, &graphene::Point::zero()) else {
@@ -52,7 +85,6 @@ pub(super) fn add_inline(parent: &gtk::Overlay, label: &gtk::Label, spans: Vec<R
                     .as_chunks::<2>()
                     .0
                 {
-                    let inset = 4.;
                     let x = ox + f64::from(pair[0]) / scale - inset;
                     let y = oy + f64::from(top) / scale;
                     let w = f64::from(pair[1] - pair[0]) / scale + 2. * inset;
