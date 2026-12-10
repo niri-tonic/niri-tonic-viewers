@@ -36,3 +36,7 @@ pull request permissions required by Renovate. Allow the preparation push on
 Afterwards, dispatch without the initial flag. Weekly maintenance checks links,
 updates dependencies and inventories the verified public archives. Syft/Grype
 results are advisory; missing or changed qualification bytes are blocking.
+
+This repository uses Git SHA-256. Checkout must support that object format.
+The catalog runs git-cliff against a temporary history copy for notes and version
+calculation; the tag, receipts and published evidence use the original Git IDs.
