@@ -232,7 +232,6 @@ pub fn window(app: &gtk::Application, registry: Rc<Registry>, initial: Option<gi
     let right = gtk::Box::new(gtk::Orientation::Vertical, 16);
     right.add_css_class("sidebar");
     right.append(&heading);
-    right.append(&label("FILE DETAILS", "category"));
     right.append(&scroll(&sidebar));
     grid.attach(&workspace, 0, 0, 2, 1);
     grid.attach(&right, 2, 0, 1, 1);
