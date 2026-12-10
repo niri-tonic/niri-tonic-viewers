@@ -80,30 +80,34 @@ fn attach_inner<W: IsA<gtk::Widget> + Clone>(
             if let Some(zoom) = window.lookup_action("pdf-zoom")
                 && pdf_text.is_some()
             {
-                rows.append(
-                    &gtk::Label::builder()
-                        .label("ZOOM  ·  Ctrl++ / Ctrl+−")
-                        .xalign(0.)
-                        .css_classes(["category"])
-                        .build(),
-                );
-                let choices = gtk::Box::new(gtk::Orientation::Horizontal, 2);
-                for value in super::pdf::ZOOM {
-                    let b = gtk::Button::with_label(&format!("{value} %"));
-                    if zoom.state().and_then(|v| v.get::<u32>()) == Some(value) {
-                        b.add_css_class("current-zoom");
-                    }
+                let category = gtk::Expander::builder()
+                    .label("Zoom")
+                    .css_classes(["zoom-category"])
+                    .build();
+                let choices = gtk::Box::new(gtk::Orientation::Vertical, 2);
+                let mut first = None;
+                for (value, name) in super::pdf::ZOOM {
+                    let b = gtk::CheckButton::with_label(name);
+                    b.set_group(first.as_ref());
+                    first.get_or_insert_with(|| b.clone());
+                    zoom.bind_property("state", &b, "active")
+                        .transform_to(move |_, state: glib::Variant| {
+                            state.get::<u32>().map(|v| v == value)
+                        })
+                        .sync_create()
+                        .build();
                     let popup = menu.downgrade();
                     let zoom = zoom.clone();
-                    b.connect_clicked(move |_| {
+                    b.connect_activate(move |_| {
+                        zoom.activate(Some(&value.to_variant()));
                         if let Some(p) = popup.upgrade() {
                             p.popdown();
                         }
-                        zoom.activate(Some(&value.to_variant()));
                     });
                     choices.append(&b);
                 }
-                rows.append(&choices);
+                category.set_child(Some(&choices));
+                rows.append(&category);
             } else if window.lookup_action("pdf-zoom").is_none()
                 && window.lookup_action("find").is_some_and(|a| a.is_enabled())
             {

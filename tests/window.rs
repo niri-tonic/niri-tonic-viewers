@@ -346,20 +346,69 @@ fn verify_pdf(win: &gtk::Window, children: &[gtk::Widget]) {
             glib::MainContext::default().iteration(false);
         }
     };
+    let scroll = canvas
+        .ancestor(gtk::ScrolledWindow::static_type())
+        .unwrap()
+        .downcast::<gtk::ScrolledWindow>()
+        .unwrap();
+    let fits = || {
+        canvas.width() > 1
+            && f64::from(canvas.width()) == scroll.hadjustment().page_size()
+            && canvas.height() == (f64::from(canvas.width()) * 420. / 320.).round() as i32
+    };
+    assert_eq!(zoom.state().unwrap().get::<u32>(), Some(0));
+    wait(&fits);
+    let original = canvas.width();
+    scroll.set_margin_end(48);
+    wait(&|| fits() && canvas.width() < original);
+    scroll.set_margin_end(0);
+    wait(&fits);
+    let detail = |key: &str| {
+        children
+            .iter()
+            .filter_map(|w| w.downcast_ref::<gtk::Label>())
+            .find(|l| l.text() == key)
+            .unwrap()
+            .next_sibling()
+            .unwrap()
+            .downcast::<gtk::Label>()
+            .unwrap()
+            .text()
+    };
+    let tokens = |text: &str| {
+        format!(
+            "{} (o200k_base)",
+            tiktoken_rs::o200k_base_singleton().count_ordinary(text)
+        )
+    };
+    assert_eq!(detail("PAGES"), "2");
+    wait(&|| detail("ESTIMATED TOKENS") == tokens("Nord first page"));
+    assert_eq!(
+        (
+            detail("LINES").as_str(),
+            detail("WORDS").as_str(),
+            detail("CHARACTERS").as_str()
+        ),
+        ("1", "3", "15")
+    );
     for (action, level) in [
-        ("pdf-zoom-in", 50u32),
-        ("pdf-zoom-in", 75),
+        ("pdf-zoom-in", 75u32),
         ("pdf-zoom-in", 100),
-        ("pdf-zoom-out", 75),
-        ("pdf-zoom-out", 50),
+        ("pdf-zoom-in", 125),
+        ("pdf-zoom-in", 0),
+        ("pdf-zoom-out", 125),
         ("pdf-zoom-out", 100),
     ] {
         appwin.lookup_action(action).unwrap().activate(None);
         assert_eq!(zoom.state().unwrap().get::<u32>(), Some(level));
-        wait(&|| canvas.width() == (320. * f64::from(level) / 75.).round() as i32);
+        if level == 0 {
+            wait(&fits);
+        } else {
+            wait(&|| canvas.width() == (320. * f64::from(level) / 75.).round() as i32);
+        }
     }
-    let (_menu, buttons) = pdf_menu(canvas);
-    for name in ["Copy", "Select All", "Find", "50 %", "75 %", "100 %"] {
+    let (menu, buttons) = pdf_menu(canvas);
+    for name in ["Copy", "Select All", "Find"] {
         assert!(
             buttons.iter().any(|b| b.label().as_deref() == Some(name)),
             "Missing {name}"
@@ -370,11 +419,25 @@ fn verify_pdf(win: &gtk::Window, children: &[gtk::Widget]) {
             .iter()
             .any(|b| b.label().as_deref() == Some("View Source"))
     );
-    buttons
-        .iter()
-        .find(|b| b.label().as_deref() == Some("75 %"))
-        .unwrap()
-        .emit_clicked();
+    let category = widgets(menu.upcast())
+        .into_iter()
+        .find_map(|w| w.downcast::<gtk::Expander>().ok())
+        .unwrap();
+    assert_eq!(category.label().as_deref(), Some("Zoom"));
+    category.set_expanded(true);
+    let options: Vec<_> = widgets(category.upcast())
+        .into_iter()
+        .filter_map(|w| w.downcast::<gtk::CheckButton>().ok())
+        .collect();
+    assert_eq!(
+        options
+            .iter()
+            .map(|b| b.label().unwrap().to_string())
+            .collect::<Vec<_>>(),
+        ["Adaptive", "75 %", "100 %", "125 %"]
+    );
+    assert!(options[2].is_active());
+    options[1].emit_activate();
     assert_eq!(zoom.state().unwrap().get::<u32>(), Some(75));
 
     let find = appwin.lookup_action("find").unwrap();
@@ -412,9 +475,19 @@ fn verify_pdf(win: &gtk::Window, children: &[gtk::Widget]) {
             && canvas.height() == 320
     });
     find.activate(None);
+    wait(&|| detail("ESTIMATED TOKENS") == tokens("Nord second page\nMore text here."));
+    assert_eq!(
+        (
+            detail("LINES").as_str(),
+            detail("WORDS").as_str(),
+            detail("CHARACTERS").as_str()
+        ),
+        ("2", "6", "32")
+    );
     pager.set_text("1");
     pager.emit_activate();
     wait(&|| pic.paintable().is_some() && canvas.width() == 320 && canvas.height() == 420);
+    assert_eq!(detail("WORDS"), "3");
     pager.set_text("999");
     pager.emit_activate();
     assert_eq!(pager.text(), "1");

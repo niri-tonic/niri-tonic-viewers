@@ -316,7 +316,7 @@ fn verify_pdf_drag(app: &gtk::Application) {
         let next = appwin.lookup_action("pdf-zoom").unwrap();
         input(&["windowfocus", "key", "ctrl+plus"]).await;
         glib::timeout_future(Duration::from_millis(80)).await;
-        assert_eq!(next.state().unwrap().get::<u32>(), Some(50));
+        assert_eq!(next.state().unwrap().get::<u32>(), Some(75));
         fn canvas(w: &gtk::Widget) -> Option<gtk::Widget> {
             if w.has_css_class("pdf-page") {
                 return Some(w.clone());
@@ -330,14 +330,14 @@ fn verify_pdf_drag(app: &gtk::Application) {
             (2, 420., 320., (364., 48.), (364., 101.), "Nord second"),
         ] {
             if page == 2 {
-                input(&["key", "Page_Down", "ctrl+minus"]).await;
+                input(&["key", "Page_Down", "ctrl+minus", "ctrl+minus"]).await;
                 let deadline = Instant::now() + Duration::from_secs(5);
-                while canvas.width() != 560 || find_label(w.upcast_ref(), "Loading page").is_some()
+                while canvas.width() != 700 || find_label(w.upcast_ref(), "Loading page").is_some()
                 {
                     assert!(Instant::now() < deadline);
                     glib::timeout_future(Duration::from_millis(15)).await;
                 }
-                assert_eq!(next.state().unwrap().get::<u32>(), Some(100));
+                assert_eq!(next.state().unwrap().get::<u32>(), Some(125));
             }
             let pos = |(x, y): (f64, f64)| {
                 let p = canvas

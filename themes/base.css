@@ -84,8 +84,9 @@ tooltip label { color: @text@; text-shadow: none; }
 .dialog-window button:hover { background: @background@; }
 .dialog-window .close-control:hover { background: @danger@; }
 .pdf-navigation, .pdf-zoom > button { background: @raised@; border: 1px solid @border@; border-radius: @radius@px; padding: 3px 6px; }
-.pdf-navigation entry { min-height: 26px; padding: 0 5px; background: @background@; color: @text@; border: none; border-radius: 6px; box-shadow: none; }
+.pdf-navigation entry { min-width: 0; min-height: 22px; padding: 0 4px; background: @background@; color: @text@; border: none; border-radius: 6px; box-shadow: none; }
 .pdf-navigation button:hover, .pdf-zoom > button:hover { background: @border@; }
 popover.pdf-zoom-menu > contents { background: @raised@; color: @text@; padding: 6px; border: 1px solid @border@; border-radius: @radius@px; box-shadow: none; }
 popover.pdf-zoom-menu modelbutton:hover { background: @background@; }
-popover.text-menu button.current-zoom { color: @accent@; font-weight: bold; }
+popover.text-menu .zoom-category > title, popover.text-menu .zoom-category checkbutton { padding: 5px 10px; }
+popover.text-menu .zoom-category checkbutton:checked { color: @accent@; }

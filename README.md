@@ -4,7 +4,7 @@ Visionneuse GTK4 pour le bureau Niri. L’aperçu occupe les deux tiers de la fe
 
 | Fichier | Aperçu | Détails propres au format |
 | --- | --- | --- |
-| `.pdf` | Navigation par page, zoom, recherche et sélection du texte | Nombre et format des pages, version PDF, titre et auteur si disponibles |
+| `.pdf` | Navigation par page, zoom adaptatif, recherche et sélection du texte | Nombre total de pages, format, version PDF, auteur si disponible ; lignes, mots, caractères et estimation des tokens de la page active |
 | `.md`, `.markdown` | Markdown en couleurs Nord, liens, tableaux, notes et coloration syntaxique des blocs de code | Encodage UTF-8, lignes, mots et caractères du fichier source (espaces et retours à la ligne compris pour les caractères) |
 | `.png` | Image ajustée sans déformation | Dimensions en pixels |
 
@@ -37,7 +37,9 @@ Dans un Markdown, **View Source** (clic droit) ou **Ctrl+S** bascule entre le re
 **Find** (clic droit) ou **Ctrl+F** ouvre ou ferme la recherche dans la vue active. **Ctrl+N** / **Ctrl+P** parcourent les occurrences suivantes / précédentes, également après fermeture de la recherche. Dans la popup, **Next** / **Previous** et **Entrée** / **Maj+Entrée** font de même. **Échap** ou **×** ferme la recherche. **Alt+F4** ou **Ctrl+Maj+Q** ferme la fenêtre du document.
 Pour déplacer la popup, faire glisser son titre **Find in document** avec le bouton gauche de la souris.
 
-Dans un PDF, utiliser les chevrons ou saisir un numéro de page puis **Entrée**. La loupe en haut à droite et le menu au clic droit proposent **50 %, 75 % et 100 %** (100 % correspond à la taille logique de la page, à 96 dpi). **Ctrl++** et **Ctrl+-** parcourent ces niveaux en boucle. Faire glisser la souris sur les mots pour les sélectionner, puis **Ctrl+C** pour les copier. **Select All** ou **Ctrl+A** sélectionne le texte de tout le PDF ; une seconde activation le désélectionne. **Ctrl+F** cherche sur toutes les pages et **Ctrl+N / Ctrl+P** passe aux occurrences suivantes / précédentes. Les PDF scannés sans couche texte restent consultables ; aucun OCR n’est appliqué.
+Dans un PDF, utiliser les chevrons ou saisir un numéro de page puis **Entrée**. Par défaut, **Adaptive** ajuste chaque page à la largeur disponible, y compris au redimensionnement. Le menu déroulant en haut à droite et la catégorie **Zoom** du clic droit proposent **Adaptive, 75 %, 100 % et 125 %**. **Ctrl++** et **Ctrl+-** parcourent ces modes en boucle ; 100 % correspond à la taille logique de la page à 96 dpi.
+
+Faire glisser la souris sur les mots pour les sélectionner, puis **Ctrl+C** pour les copier. **Select All** ou **Ctrl+A** sélectionne le texte de tout le PDF ; une seconde activation le désélectionne. **Ctrl+F** cherche sur toutes les pages et **Ctrl+N / Ctrl+P** passe aux occurrences suivantes / précédentes. Les compteurs de la colonne de droite portent sur le texte extrait de la page affichée ; les tokens utilisent `o200k_base`. Une page scannée sans couche texte affiche zéro pour ces compteurs (aucun OCR).
 
 ## Configuration et extensions
 
