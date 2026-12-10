@@ -20,6 +20,7 @@ pub struct Article {
     pub anchors: HashMap<String, usize>,
     pub code_blocks: Vec<Range<usize>>,
     pub inline_code: Vec<Range<usize>>,
+    pub link_hints: Vec<LinkHint>,
     pub tables: Vec<Table>,
     pub alert_edges: Vec<AlertEdge>,
 }
@@ -31,12 +32,19 @@ pub struct AlertEdge {
     pub name: Option<&'static str>,
 }
 
+#[derive(Clone)]
+pub struct LinkHint {
+    pub range: Range<usize>,
+    pub text: String,
+}
+
 #[derive(Default)]
 struct Run {
     markup: String,
     plain: String,
     code_blocks: Vec<Range<usize>>,
     inline_code: Vec<Range<usize>>,
+    link_hints: Vec<LinkHint>,
     tables: Vec<Table>,
     alert_edges: Vec<AlertEdge>,
     pending_breaks: u8,
@@ -154,6 +162,7 @@ pub fn render(text: &str) -> Article {
         anchors,
         code_blocks: run.code_blocks,
         inline_code: run.inline_code,
+        link_hints: run.link_hints,
         tables: run.tables,
         alert_edges: run.alert_edges,
     }
@@ -307,7 +316,12 @@ fn render_events<'a>(
                             esc(if title.is_empty() { &url } else { &title })
                         ));
                     }
-                    links.push((active, out.plain.len(), url));
+                    let hint = if title.is_empty() {
+                        url.clone()
+                    } else {
+                        title.into_string()
+                    };
+                    links.push((active, out.plain.len(), url, hint));
                 }
                 Tag::BlockQuote(kind) => {
                     let (name, color) = match kind {
@@ -388,11 +402,15 @@ fn render_events<'a>(
                 TagEnd::Subscript => out.markup.push_str("</sub>"),
                 TagEnd::Strikethrough => out.markup.push_str("</s>"),
                 TagEnd::Link | TagEnd::Image => {
-                    if let Some((active, start, url)) = links.pop() {
+                    if let Some((active, start, url, hint)) = links.pop() {
                         if start == out.plain.len() {
                             out.text(&url);
                         }
                         if active {
+                            out.link_hints.push(LinkHint {
+                                range: start..out.plain.len(),
+                                text: hint,
+                            });
                             out.markup.push_str("</a>");
                         }
                     }

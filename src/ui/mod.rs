@@ -1,5 +1,6 @@
 use crate::viewers::{Details, Preview, Registry};
 mod article_frames;
+mod link_hint;
 mod markdown;
 mod table_layout;
 use gtk::{gdk, gio, glib, prelude::*};

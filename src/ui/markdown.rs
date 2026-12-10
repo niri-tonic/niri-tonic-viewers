@@ -63,11 +63,17 @@ pub(super) fn page(doc: Article, file: &gio::File, ui: &Rc<Panes>) -> gtk::Widge
                 .map(|r| r.start - plain_start..r.end - plain_start)
                 .collect();
             article_frames::add_inline(&section, &prose, inline);
-            section.set_halign(if quote {
-                gtk::Align::Fill
-            } else {
-                gtk::Align::Center
-            });
+            let hints = doc
+                .link_hints
+                .iter()
+                .filter(|h| h.range.start >= plain_start && h.range.end <= plain_end)
+                .cloned()
+                .map(|mut h| {
+                    h.range = h.range.start - plain_start..h.range.end - plain_start;
+                    h
+                })
+                .collect();
+            super::link_hint::attach(&prose, hints);
             parent.append(&section);
             labels.push(prose);
         }
@@ -162,6 +168,7 @@ fn grid(table: &Table, markup: &str, labels: &mut Vec<gtk::Label>) -> gtk::Box {
             let content = row.get(j);
             if let Some(content) = content {
                 cell.set_markup(&markup[content.markup.clone()]);
+                super::link_hint::attach(&cell, content.link_hints.clone());
             }
             if i == 0 {
                 cell.add_css_class("heading");

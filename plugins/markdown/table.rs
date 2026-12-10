@@ -5,6 +5,7 @@ use std::ops::Range;
 pub struct Cell {
     pub markup: Range<usize>,
     pub inline_code: Vec<Range<usize>>,
+    pub link_hints: Vec<super::LinkHint>,
 }
 
 pub struct Table {
@@ -40,6 +41,7 @@ pub(super) fn render<'a>(
                     row.push(Cell {
                         markup: start..out.markup.len(),
                         inline_code: cell.inline_code,
+                        link_hints: cell.link_hints,
                     });
                 }
             }

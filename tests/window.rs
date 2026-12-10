@@ -128,6 +128,10 @@ fn windows_show_preview_and_file_details() {
                                 .filter_map(|w| w.downcast_ref::<gtk::Label>())
                                 .find(|l| l.text() == "Notes")
                                 .unwrap();
+                            assert_eq!(
+                                notes.compute_bounds(area).unwrap().x(),
+                                article.compute_bounds(area).unwrap().x()
+                            );
                             let tip = children
                                 .iter()
                                 .find(|w| {
@@ -221,6 +225,7 @@ fn windows_show_preview_and_file_details() {
                                     "Frame misses {snippet}"
                                 );
                             }
+                            verify_link_hint(article);
                             article.emit_by_name::<bool>("activate-link", &[&"#notes"]);
                             assert!(scroller.vadjustment().value() > 0.);
                         }
@@ -282,4 +287,39 @@ fn verify_reader_menu(label: &gtk::Label) {
         label.selection_bounds(),
         Some((0, label.text().chars().count() as i32))
     );
+}
+
+fn verify_link_hint(label: &gtk::Label) {
+    let controllers = label.observe_controllers();
+    let motion = (0..controllers.n_items())
+        .filter_map(|i| {
+            controllers
+                .item(i)?
+                .downcast::<gtk::EventControllerMotion>()
+                .ok()
+        })
+        .find(|c| c.name().as_deref() == Some("markdown-link-hover"))
+        .unwrap();
+    let pos = label
+        .layout()
+        .index_to_pos(label.text().find("Blocs de code").unwrap() as i32);
+    let (x, y) = label.layout_offsets();
+    let x = f64::from(x + pos.x() / gtk::pango::SCALE + 1);
+    let y = f64::from(y + (pos.y() + pos.height() / 2) / gtk::pango::SCALE);
+    motion.emit_by_name::<()>("motion", &[&x, &y]);
+    let has_popup = || {
+        widgets(label.clone().upcast())
+            .iter()
+            .any(|w| w.has_css_class("link-hint"))
+    };
+    assert!(!has_popup());
+    let start = Instant::now();
+    while !has_popup() {
+        assert!(start.elapsed() < Duration::from_secs(2));
+        glib::MainContext::default().iteration(false);
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert!(start.elapsed() >= Duration::from_millis(240));
+    motion.emit_by_name::<()>("leave", &[]);
+    assert!(!has_popup());
 }
