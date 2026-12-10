@@ -1,5 +1,5 @@
+use super::zoom::Zoom;
 use super::{Panes, search::Target, text_menu};
-mod sizing;
 use crate::{
     pages::{PageText, Pages},
     text_stats::TextStats,
@@ -15,93 +15,23 @@ use std::{
     sync::Arc,
 };
 
-const ADAPTIVE: u32 = 0;
-pub(super) const ZOOM: [(u32, &str); 4] = [
-    (ADAPTIVE, "Auto"),
-    (75, "75 %"),
-    (100, "100 %"),
-    (125, "125 %"),
-];
-pub(super) const ACTIONS: [&str; 3] = ["pdf-zoom", "pdf-zoom-in", "pdf-zoom-out"];
-
-pub(super) fn zoom_model() -> gio::Menu {
-    let menu = gio::Menu::new();
-    for (z, label) in ZOOM {
-        let item = gio::MenuItem::new(Some(label), None);
-        item.set_action_and_target_value(Some("win.pdf-zoom"), Some(&z.to_variant()));
-        menu.append_item(&item);
-    }
-    menu
-}
-
-pub(super) fn append_zoom_tiles(rows: &gtk::Box, menu: &gtk::Popover, zoom: &gio::Action) {
-    let group = gtk::Box::new(gtk::Orientation::Vertical, 4);
-    group.add_css_class("zoom-category");
-    group.append(
-        &gtk::Label::builder()
-            .label("ZOOM")
-            .xalign(0.)
-            .css_classes(["category"])
-            .build(),
-    );
-    let tiles = gtk::Box::builder()
-        .orientation(gtk::Orientation::Horizontal)
-        .spacing(4)
-        .homogeneous(true)
-        .halign(gtk::Align::Start)
-        .build();
-    let mut first = None;
-    for (value, name) in ZOOM {
-        let short = if value == ADAPTIVE {
-            "A".into()
-        } else {
-            format!("{value}%")
-        };
-        let tile = gtk::ToggleButton::with_label(&short);
-        tile.set_tooltip_text(Some(name));
-        tile.update_property(&[gtk::accessible::Property::Label(name)]);
-        tile.set_group(first.as_ref());
-        first.get_or_insert_with(|| tile.clone());
-        zoom.bind_property("state", &tile, "active")
-            .transform_to(move |_, state: glib::Variant| state.get::<u32>().map(|v| v == value))
-            .sync_create()
-            .build();
-        let zoom = zoom.clone();
-        let popup = menu.downgrade();
-        tile.connect_clicked(move |_| {
-            zoom.activate(Some(&value.to_variant()));
-            if let Some(p) = popup.upgrade() {
-                p.popdown();
-            }
-        });
-        tiles.append(&tile);
-    }
-    group.append(&tiles);
-    rows.append(&group);
-}
-
 struct Reader {
     sizes: Vec<(f64, f64)>,
     load: PageLoader,
     current: Cell<usize>,
     loaded: Cell<Option<usize>>,
     busy: Cell<bool>,
-    zoom: Cell<u32>,
+    view: Rc<Zoom>,
     text: RefCell<Option<Arc<Vec<PageText>>>>,
     text_error: RefCell<Option<String>>,
     page_error: RefCell<Option<String>>,
     selection: RefCell<Selection>,
     found: RefCell<Option<Range<usize>>>,
-    size: sizing::PaperSize,
-    paper: gtk::Overlay,
-    picture: gtk::Picture,
     canvas: gtk::DrawingArea,
-    scroll: gtk::ScrolledWindow,
     entry: gtk::Entry,
     prev: gtk::Button,
     next: gtk::Button,
     status: gtk::Label,
-    zoom_caption: gtk::Label,
     stats_values: [gtk::Label; 4],
     stats_cache: RefCell<HashMap<usize, Option<TextStats>>>,
 }
@@ -137,6 +67,10 @@ impl Target for SearchPage {
     }
 }
 
+fn pdf_pixels((w, h): (f64, f64)) -> (f64, f64) {
+    (w * 96. / 72., h * 96. / 72.)
+}
+
 pub(super) fn page(book: Pages, ui: &Rc<Panes>) -> gtk::Widget {
     let Pages {
         first,
@@ -151,50 +85,14 @@ pub(super) fn page(book: Pages, ui: &Rc<Panes>) -> gtk::Widget {
         .hexpand(true)
         .wrap(true)
         .build();
-    let zoom_caption = gtk::Label::new(Some("Auto"));
-    let caption = gtk::Box::new(gtk::Orientation::Horizontal, 5);
-    let lens = gtk::Image::from_icon_name("system-search-symbolic");
-    lens.set_pixel_size(14);
-    caption.append(&lens);
-    caption.append(&zoom_caption);
-    caption.append(&gtk::Image::from_icon_name("pan-down-symbolic"));
-    let zoom = gtk::MenuButton::builder()
-        .tooltip_text("Page zoom (Ctrl++ / Ctrl+-)")
-        .child(&caption)
-        .halign(gtk::Align::End)
-        .valign(gtk::Align::Start)
-        .margin_top(6)
-        .margin_end(20)
-        .css_classes(["pdf-zoom"])
-        .build();
-    let popup = gtk::PopoverMenu::from_model(Some(&zoom_model()));
-    popup.add_css_class("pdf-zoom-menu");
-    zoom.set_popover(Some(&popup));
-
-    // Both overlays fill the exact same page rectangle. The pixel resolution
-    // of the cached raster is independent of its zoom and the monitor scale.
-    let paper = gtk::Overlay::builder()
-        .halign(gtk::Align::Center)
-        .valign(gtk::Align::Start)
-        .build();
-    let size: sizing::PaperSize = glib::Object::new();
-    paper.set_child(Some(&size));
-    let picture = gtk::Picture::builder()
-        .paintable(&first)
-        .content_fit(gtk::ContentFit::Fill)
-        .can_target(false)
-        .build();
-    paper.add_overlay(&picture);
+    let view = Zoom::new(&first, pdf_pixels(sizes[0]));
     let canvas = gtk::DrawingArea::builder()
         .focusable(true)
         .css_classes(["pdf-page"])
         .build();
     canvas.update_property(&[gtk::accessible::Property::Label("PDF page")]);
-    paper.add_overlay(&canvas);
-    let scroll = super::scroll(&paper);
-    let viewport = gtk::Overlay::builder().child(&scroll).vexpand(true).build();
-    viewport.add_overlay(&zoom);
-    root.append(&viewport);
+    view.surface.add_overlay(&canvas);
+    root.append(&view.viewport);
     root.append(&status);
 
     let bar = gtk::Box::builder()
@@ -227,26 +125,20 @@ pub(super) fn page(book: Pages, ui: &Rc<Panes>) -> gtk::Widget {
         current: Cell::new(0),
         loaded: Cell::new(Some(0)),
         busy: Cell::new(false),
-        zoom: Cell::new(ADAPTIVE),
+        view,
         text: Default::default(),
         text_error: Default::default(),
         page_error: Default::default(),
         selection: Default::default(),
         found: Default::default(),
-        size,
-        paper,
-        picture,
         canvas,
-        scroll,
         entry,
         prev,
         next,
         status,
-        zoom_caption,
         stats_values: TextStats::FIELDS.map(|key| ui.add_detail(key, "…")),
         stats_cache: Default::default(),
     });
-    reader.resize();
     reader.controls();
     reader.refresh();
     if let Some(window) = ui.workspace.root().and_downcast::<gtk::ApplicationWindow>() {
@@ -298,27 +190,6 @@ pub(super) fn page(book: Pages, ui: &Rc<Panes>) -> gtk::Widget {
 }
 
 impl Reader {
-    fn resize(&self) {
-        let z = self.zoom.get();
-        self.size.configure(self.sizes[self.current.get()], z);
-        self.paper.set_halign(if z == ADAPTIVE {
-            gtk::Align::Fill
-        } else {
-            gtk::Align::Center
-        });
-        self.scroll.set_policy(
-            if z == ADAPTIVE {
-                gtk::PolicyType::Never
-            } else {
-                gtk::PolicyType::Automatic
-            },
-            gtk::PolicyType::Automatic,
-        );
-        if let Some((_, label)) = ZOOM.iter().find(|(value, _)| *value == z) {
-            self.zoom_caption.set_text(label);
-        }
-        self.canvas.queue_draw();
-    }
     fn update_stats(self: &Rc<Self>) {
         let n = self.current.get();
         let display = |values: [String; 4]| {
@@ -385,26 +256,11 @@ impl Reader {
         self.status.set_visible(!self.status.text().is_empty());
     }
     fn install_actions(self: &Rc<Self>, window: &gtk::ApplicationWindow) {
-        let action = gio::SimpleAction::new_stateful(
-            "pdf-zoom",
-            Some(u32::static_variant_type().as_ref()),
-            &self.zoom.get().to_variant(),
-        );
-        // The window owns this reader while this document is active. The
-        // canvas and pending render/index callbacks only keep weak references.
         let reader = self.clone();
-        action.connect_activate(move |a, param| {
-            if let Some(z) = param
-                .and_then(|v| v.get::<u32>())
-                .filter(|z| ZOOM.iter().any(|(value, _)| value == z))
-            {
-                reader.zoom.set(z);
-                reader.resize();
-                reader.reveal();
-                a.set_state(&z.to_variant());
-            }
+        self.view.install_actions(window, move || {
+            reader.canvas.queue_draw();
+            reader.reveal();
         });
-        window.add_action(&action);
         let group = gio::SimpleActionGroup::new();
         for name in ["select-all", "copy"] {
             let a = gio::SimpleAction::new(name, None);
@@ -421,19 +277,6 @@ impl Reader {
             group.add_action(&a);
         }
         window.insert_action_group("doc", Some(&group));
-        for (name, delta) in [("pdf-zoom-in", 1), ("pdf-zoom-out", ZOOM.len() - 1)] {
-            let cycle = gio::SimpleAction::new(name, None);
-            let set = action.clone();
-            cycle.connect_activate(move |_, _| {
-                let i = set
-                    .state()
-                    .and_then(|v| v.get::<u32>())
-                    .and_then(|z| ZOOM.iter().position(|(v, _)| *v == z))
-                    .unwrap_or(0);
-                set.activate(Some(&ZOOM[(i + delta) % ZOOM.len()].0.to_variant()));
-            });
-            window.add_action(&cycle);
-        }
     }
     fn go(self: &Rc<Self>, n: usize) {
         if n >= self.sizes.len() {
@@ -448,10 +291,10 @@ impl Reader {
         if !matches!(*self.selection.borrow(), Selection::All) {
             self.selection.take();
         }
-        self.picture.set_paintable(gdk::Paintable::NONE);
-        self.scroll.vadjustment().set_value(0.);
-        self.scroll.hadjustment().set_value(0.);
-        self.resize();
+        self.view.picture.set_paintable(gdk::Paintable::NONE);
+        self.view.scroll.vadjustment().set_value(0.);
+        self.view.scroll.hadjustment().set_value(0.);
+        self.view.set_pixels(pdf_pixels(self.sizes[n]));
         self.refresh();
         self.update_stats();
         self.render();
@@ -467,27 +310,27 @@ impl Reader {
             let result = gio::spawn_blocking(move || load((n + 1) as u32))
                 .await
                 .unwrap_or_else(|_| Err("Page rendering failed".into()));
-            let Some(view) = weak.upgrade() else {
+            let Some(reader) = weak.upgrade() else {
                 return;
             };
-            view.busy.set(false);
-            if n != view.current.get() {
-                view.render();
+            reader.busy.set(false);
+            if n != reader.current.get() {
+                reader.render();
                 return;
             }
             match result {
                 Ok(texture) => {
-                    view.picture.set_paintable(Some(&texture));
-                    view.loaded.set(Some(n));
-                    view.refresh();
-                    view.reveal();
+                    reader.view.picture.set_paintable(Some(&texture));
+                    reader.loaded.set(Some(n));
+                    reader.refresh();
+                    reader.reveal();
                 }
                 Err(e) => {
-                    view.page_error.replace(Some(e));
-                    view.refresh();
+                    reader.page_error.replace(Some(e));
+                    reader.refresh();
                 }
             }
-            view.canvas.queue_draw();
+            reader.canvas.queue_draw();
         });
     }
     fn with_text<T>(&self, f: impl FnOnce(&PageText) -> T) -> Option<T> {
@@ -550,10 +393,7 @@ impl Reader {
             let Some(range) = s.found.borrow().clone() else {
                 return glib::ControlFlow::Break;
             };
-            if (canvas.width(), canvas.height())
-                != s.size
-                    .dimensions(s.scroll.hadjustment().page_size().round() as i32)
-            {
+            if (canvas.width(), canvas.height()) != s.view.dimensions() {
                 return glib::ControlFlow::Continue;
             }
             if let Some(bounds) = s
@@ -567,12 +407,12 @@ impl Reader {
             {
                 let (sx, sy) = s.scale();
                 if let Some(pt) = canvas.compute_point(
-                    &s.scroll,
+                    &s.view.scroll,
                     &graphene::Point::new((bounds[0] * sx) as f32, (bounds[1] * sy) as f32),
                 ) {
                     for (adj, pos, len) in [
-                        (s.scroll.hadjustment(), pt.x(), bounds[2] * sx),
-                        (s.scroll.vadjustment(), pt.y(), bounds[3] * sy),
+                        (s.view.scroll.hadjustment(), pt.x(), bounds[2] * sx),
+                        (s.view.scroll.vadjustment(), pt.y(), bounds[3] * sy),
                     ] {
                         let start = adj.value() + f64::from(pos);
                         adj.clamp_page(start - 4., start + len + 4.);
@@ -702,7 +542,7 @@ impl Reader {
         ));
         self.canvas.add_controller(motion);
         text_menu::attach_pdf(
-            &self.scroll,
+            &self.view.scroll,
             glib::clone!(
                 #[strong]
                 weak,

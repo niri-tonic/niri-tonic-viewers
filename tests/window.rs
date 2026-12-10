@@ -41,6 +41,7 @@ fn windows_show_preview_and_file_details() {
         ("docs/markdown.md", "UTF-8"),
         ("tests/fixtures/table.md", "UTF-8"),
         ("tests/fixtures/pixel.png", "2 × 1 px"),
+        ("tests/fixtures/images/rotated.JPG", "40 × 80 px"),
         ("tests/fixtures/pages.pdf", "PAGES"),
         ("tests/fixtures/text.pdf", "PAGES"),
     ] {
@@ -92,6 +93,8 @@ fn windows_show_preview_and_file_details() {
                                 c.text()
                             );
                         }
+                    } else if file.ends_with(".JPG") || file.ends_with(".png") {
+                        verify_image(&win, &children);
                     } else if file.ends_with("pages.pdf") {
                         if !children
                             .iter()
@@ -101,7 +104,7 @@ fn windows_show_preview_and_file_details() {
                             assert!(Instant::now() < deadline);
                             continue;
                         }
-                        let (menu, buttons) = pdf_menu(
+                        let (menu, buttons) = zoom_menu(
                             children
                                 .iter()
                                 .find(|w| w.has_css_class("pdf-page"))
@@ -304,7 +307,7 @@ fn windows_show_preview_and_file_details() {
     }
 }
 
-fn pdf_menu(canvas: &gtk::Widget) -> (gtk::Popover, Vec<gtk::Button>) {
+fn zoom_menu(canvas: &gtk::Widget) -> (gtk::Popover, Vec<gtk::Button>) {
     let scroll = canvas.ancestor(gtk::ScrolledWindow::static_type()).unwrap();
     let controllers = scroll.observe_controllers();
     let right = (0..controllers.n_items())
@@ -324,9 +327,48 @@ fn pdf_menu(canvas: &gtk::Widget) -> (gtk::Popover, Vec<gtk::Button>) {
     (menu, buttons)
 }
 
+fn verify_image(win: &gtk::Window, children: &[gtk::Widget]) {
+    let pic = children
+        .iter()
+        .find_map(|w| w.downcast_ref::<gtk::Picture>())
+        .unwrap();
+    let image = pic.paintable().unwrap();
+    let scroll = pic
+        .ancestor(gtk::ScrolledWindow::static_type())
+        .unwrap()
+        .downcast::<gtk::ScrolledWindow>()
+        .unwrap();
+    let action = win
+        .downcast_ref::<gtk::ApplicationWindow>()
+        .unwrap()
+        .lookup_action("reader-zoom")
+        .unwrap();
+    let wait = |check: &dyn Fn() -> bool| {
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while !check() {
+            assert!(Instant::now() < deadline);
+            glib::MainContext::default().iteration(false);
+        }
+    };
+    assert_eq!(action.state().unwrap().get::<u32>(), Some(0));
+    wait(&|| pic.width() > 0 && f64::from(pic.width()) == scroll.hadjustment().page_size());
+    let (menu, buttons) = zoom_menu(pic.upcast_ref());
+    assert_eq!(
+        buttons
+            .iter()
+            .map(|b| b.label().unwrap().to_string())
+            .collect::<Vec<_>>(),
+        ["A", "75%", "100%", "125%"]
+    );
+    buttons[2].emit_clicked();
+    assert_eq!(action.state().unwrap().get::<u32>(), Some(100));
+    wait(&|| pic.width() == image.intrinsic_width() && pic.height() == image.intrinsic_height());
+    drop(menu);
+}
+
 fn verify_pdf(win: &gtk::Window, children: &[gtk::Widget]) {
     let appwin = win.downcast_ref::<gtk::ApplicationWindow>().unwrap();
-    let zoom = appwin.lookup_action("pdf-zoom").unwrap();
+    let zoom = appwin.lookup_action("reader-zoom").unwrap();
     let canvas = children
         .iter()
         .find(|w| w.has_css_class("pdf-page"))
@@ -360,7 +402,7 @@ fn verify_pdf(win: &gtk::Window, children: &[gtk::Widget]) {
     wait(&fits);
     let floating = children
         .iter()
-        .find(|w| w.has_css_class("pdf-zoom"))
+        .find(|w| w.has_css_class("reader-zoom"))
         .unwrap();
     let viewport = floating
         .parent()
@@ -410,12 +452,12 @@ fn verify_pdf(win: &gtk::Window, children: &[gtk::Widget]) {
         ("1", "3", "15")
     );
     for (action, level) in [
-        ("pdf-zoom-in", 75u32),
-        ("pdf-zoom-in", 100),
-        ("pdf-zoom-in", 125),
-        ("pdf-zoom-in", 0),
-        ("pdf-zoom-out", 125),
-        ("pdf-zoom-out", 100),
+        ("reader-zoom-in", 75u32),
+        ("reader-zoom-in", 100),
+        ("reader-zoom-in", 125),
+        ("reader-zoom-in", 0),
+        ("reader-zoom-out", 125),
+        ("reader-zoom-out", 100),
     ] {
         appwin.lookup_action(action).unwrap().activate(None);
         assert_eq!(zoom.state().unwrap().get::<u32>(), Some(level));
@@ -425,7 +467,7 @@ fn verify_pdf(win: &gtk::Window, children: &[gtk::Widget]) {
             wait(&|| canvas.width() == (320. * f64::from(level) / 75.).round() as i32);
         }
     }
-    let (menu, buttons) = pdf_menu(canvas);
+    let (menu, buttons) = zoom_menu(canvas);
     for name in ["Copy", "Select All", "Find"] {
         assert!(
             buttons.iter().any(|b| b.label().as_deref() == Some(name)),

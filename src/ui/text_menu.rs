@@ -29,22 +29,12 @@ fn attach_inner<W: IsA<gtk::Widget> + Clone>(
     select_all: impl Fn(&W) + Clone + 'static,
     pdf_text: Option<std::rc::Rc<dyn Fn() -> bool>>,
 ) {
-    let weak = widget.downgrade();
-    let show = move |x: i32, y: i32, pointer: bool, event: Option<gdk::Event>| {
-        let Some(anchor) = weak.upgrade() else { return };
-        let selected = selection(&anchor);
-        let menu = gtk::Popover::builder().has_arrow(false).build();
-        menu.add_css_class("text-menu");
-        let rows = gtk::Box::new(gtk::Orientation::Vertical, 2);
-        rows.set_focusable(pointer);
-        rows.set_width_request(230);
-        if pdf_text.is_some()
-            && let Some(window) = anchor.root().and_downcast::<gtk::ApplicationWindow>()
-            && let Some(zoom) = window.lookup_action("pdf-zoom")
-        {
-            super::pdf::append_zoom_tiles(&rows, &menu, &zoom);
+    attach_menu(widget, move |anchor, rows, menu| {
+        let selected = selection(anchor);
+        if pdf_text.is_some() {
+            zoom_tiles(anchor, rows, menu);
         }
-        let copy = row(&rows, "Copy");
+        let copy = row(rows, "Copy");
         copy.set_sensitive(selected.is_some());
         let clipboard = anchor.clipboard();
         let popup = menu.downgrade();
@@ -56,7 +46,7 @@ fn attach_inner<W: IsA<gtk::Widget> + Clone>(
                 p.popdown();
             }
         });
-        let all = row(&rows, "Select All");
+        let all = row(rows, "Select All");
         all.set_sensitive(pdf_text.as_ref().is_none_or(|has_text| has_text()));
         let popup = menu.downgrade();
         let target = anchor.downgrade();
@@ -72,7 +62,7 @@ fn attach_inner<W: IsA<gtk::Widget> + Clone>(
         if let Some(window) = anchor.root().and_downcast::<gtk::ApplicationWindow>()
             && let Some(find) = window.lookup_action("find").filter(|a| a.is_enabled())
         {
-            let button = row(&rows, "Find");
+            let button = row(rows, "Find");
             let popup = menu.downgrade();
             button.connect_clicked(move |_| {
                 if let Some(p) = popup.upgrade() {
@@ -83,10 +73,10 @@ fn attach_inner<W: IsA<gtk::Widget> + Clone>(
             });
         }
         if let Some(window) = anchor.root().and_downcast::<gtk::ApplicationWindow>()
-            && window.lookup_action("pdf-zoom").is_none()
+            && window.lookup_action("reader-zoom").is_none()
             && window.lookup_action("find").is_some_and(|a| a.is_enabled())
         {
-            let source = row(&rows, "View Source");
+            let source = row(rows, "View Source");
             let popup = menu.downgrade();
             let window = window.downgrade();
             source.connect_clicked(move |_| {
@@ -100,6 +90,34 @@ fn attach_inner<W: IsA<gtk::Widget> + Clone>(
                 }
             });
         }
+    });
+}
+
+fn zoom_tiles(anchor: &impl IsA<gtk::Widget>, rows: &gtk::Box, menu: &gtk::Popover) {
+    if let Some(window) = anchor.root().and_downcast::<gtk::ApplicationWindow>()
+        && let Some(zoom) = window.lookup_action("reader-zoom")
+    {
+        super::zoom::append_zoom_tiles(rows, menu, &zoom);
+    }
+}
+
+pub(super) fn attach_image(widget: &gtk::ScrolledWindow) {
+    attach_menu(widget, zoom_tiles);
+}
+
+fn attach_menu<W: IsA<gtk::Widget> + Clone>(
+    widget: &W,
+    build: impl Fn(&W, &gtk::Box, &gtk::Popover) + Clone + 'static,
+) {
+    let weak = widget.downgrade();
+    let show = move |x: i32, y: i32, pointer: bool, event: Option<gdk::Event>| {
+        let Some(anchor) = weak.upgrade() else { return };
+        let menu = gtk::Popover::builder().has_arrow(false).build();
+        menu.add_css_class("text-menu");
+        let rows = gtk::Box::new(gtk::Orientation::Vertical, 2);
+        rows.set_focusable(pointer);
+        rows.set_width_request(230);
+        build(&anchor, &rows, &menu);
         menu.set_child(Some(&rows));
         menu.set_parent(&anchor);
         let gap = if pointer { 8 } else { 0 };

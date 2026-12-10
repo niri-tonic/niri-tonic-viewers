@@ -205,7 +205,7 @@ impl Search {
                 && mods == gdk::ModifierType::CONTROL_MASK
                 && parent
                     .upgrade()
-                    .is_some_and(|w| w.lookup_action("pdf-zoom").is_none())
+                    .is_some_and(|w| w.lookup_action("reader-zoom").is_none())
             {
                 if let Some(w) = weak.upgrade() {
                     w.close();

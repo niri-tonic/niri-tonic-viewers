@@ -313,7 +313,7 @@ fn verify_pdf_drag(app: &gtk::Application) {
             assert!(Instant::now() < deadline);
             glib::timeout_future(Duration::from_millis(10)).await;
         }
-        let next = appwin.lookup_action("pdf-zoom").unwrap();
+        let next = appwin.lookup_action("reader-zoom").unwrap();
         input(&["windowfocus", "key", "ctrl+plus"]).await;
         glib::timeout_future(Duration::from_millis(80)).await;
         assert_eq!(next.state().unwrap().get::<u32>(), Some(75));

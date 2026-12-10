@@ -6,7 +6,7 @@ mod imp {
     use super::*;
     #[derive(Default)]
     pub struct PaperSize {
-        pub points: Cell<(f64, f64)>,
+        pub pixels: Cell<(f64, f64)>,
         pub zoom: Cell<u32>,
     }
     #[glib::object_subclass]
@@ -42,18 +42,18 @@ glib::wrapper! {
 }
 
 impl PaperSize {
-    pub fn configure(&self, points: (f64, f64), zoom: u32) {
-        self.imp().points.set(points);
+    pub fn configure(&self, pixels: (f64, f64), zoom: u32) {
+        self.imp().pixels.set(pixels);
         self.imp().zoom.set(zoom);
         self.queue_resize();
     }
     pub fn dimensions(&self, available: i32) -> (i32, i32) {
-        let (w, h) = self.imp().points.get();
+        let (w, h) = self.imp().pixels.get();
         let z = self.imp().zoom.get();
         let scale = if z == ADAPTIVE {
             f64::from(available.max(1)) / w.max(f64::EPSILON)
         } else {
-            f64::from(z) / 75.
+            f64::from(z) / 100.
         };
         (
             (w * scale).round().max(1.) as i32,

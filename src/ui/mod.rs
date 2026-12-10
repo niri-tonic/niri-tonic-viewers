@@ -6,7 +6,8 @@ mod markdown;
 mod pdf;
 mod search;
 mod table_layout;
-use gtk::{gdk, gio, glib, prelude::*};
+mod zoom;
+use gtk::{gio, glib, prelude::*};
 use std::{
     cell::{Cell, RefCell},
     os::unix::fs::MetadataExt,
@@ -120,7 +121,7 @@ impl Panes {
             .and_downcast::<gtk::ApplicationWindow>()
         {
             window.insert_action_group("doc", gio::ActionGroup::NONE);
-            for name in pdf::ACTIONS {
+            for name in zoom::ACTIONS {
                 window.remove_action(name);
             }
         }
@@ -172,17 +173,9 @@ impl Panes {
         });
     }
 }
-fn picture(texture: &gdk::Texture) -> gtk::Picture {
-    gtk::Picture::builder()
-        .paintable(texture)
-        .can_shrink(true)
-        .content_fit(gtk::ContentFit::Contain)
-        .vexpand(true)
-        .build()
-}
 fn preview(content: Preview, file: &gio::File, ui: &Rc<Panes>) -> gtk::Widget {
     match content {
-        Preview::Image(image) => picture(&image).upcast(),
+        Preview::Image(image) => zoom::image(&image, ui),
         Preview::Markup(document) => markdown::page(*document, file, ui),
         Preview::Pages(book) => pdf::page(book, ui),
     }
@@ -194,11 +187,11 @@ pub fn set_accelerators(app: &gtk::Application) {
     app.set_accels_for_action("win.find-next", &["<Primary>n"]);
     app.set_accels_for_action("win.find-prev", &["<Primary>p"]);
     app.set_accels_for_action(
-        "win.pdf-zoom-in",
+        "win.reader-zoom-in",
         &["<Primary>plus", "<Primary>equal", "<Primary>KP_Add"],
     );
     app.set_accels_for_action(
-        "win.pdf-zoom-out",
+        "win.reader-zoom-out",
         &["<Primary>minus", "<Primary>KP_Subtract"],
     );
     app.set_accels_for_action(
