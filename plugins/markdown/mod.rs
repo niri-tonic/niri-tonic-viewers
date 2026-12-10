@@ -8,6 +8,7 @@ use pulldown_cmark::{
     BlockQuoteKind, CodeBlockKind, Event, LinkType, MetadataBlockKind, Options, Parser, Tag, TagEnd,
 };
 use std::{collections::HashMap, ops::Range, path::Path};
+use unicode_segmentation::UnicodeSegmentation;
 
 pub struct Article {
     pub markup: String,
@@ -38,13 +39,23 @@ impl Run {
 pub fn open(path: &Path) -> Result<Document> {
     let text =
         std::fs::read_to_string(path).map_err(|e| format!("Cannot read UTF-8 Markdown: {e}"))?;
-    Ok(Document {
+    Ok(from_text(&text))
+}
+
+fn from_text(text: &str) -> Document {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    Document {
         details: vec![
             ("Encoding".into(), "UTF-8".into()),
             ("Lines".into(), text.lines().count().to_string()),
+            ("Words".into(), text.unicode_words().count().to_string()),
+            (
+                "Characters".into(),
+                text.graphemes(true).count().to_string(),
+            ),
         ],
-        preview: Preview::Markup(render(text.trim_start_matches('\u{feff}'))),
-    })
+        preview: Preview::Markup(render(text)),
+    }
 }
 
 pub fn render(text: &str) -> Article {
@@ -287,4 +298,20 @@ fn render_events<'a>(
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn counts_source_words_and_graphemes_not_bytes() {
+        let details: HashMap<_, _> = from_text("\u{feff}# Cafe\u{301} noir 👩‍💻\r\n")
+            .details
+            .into_iter()
+            .collect();
+        assert_eq!(details["Words"], "2");
+        assert_eq!(details["Characters"], "14");
+        assert_eq!(details["Lines"], "1");
+    }
 }

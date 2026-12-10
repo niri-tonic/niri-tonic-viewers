@@ -5,7 +5,7 @@ Visionneuse GTK4 pour le bureau Niri. L’aperçu occupe les deux tiers de la fe
 | Fichier | Aperçu | Détails propres au format |
 | --- | --- | --- |
 | `.pdf` | Page ajustée à la fenêtre, sélecteur pour feuilleter le document | Nombre et format des pages, version PDF, titre et auteur si disponibles |
-| `.md`, `.markdown` | Markdown en couleurs Nord, liens, tableaux, notes et coloration syntaxique des blocs de code | Nombre de lignes et encodage UTF-8 |
+| `.md`, `.markdown` | Markdown en couleurs Nord, liens, tableaux, notes et coloration syntaxique des blocs de code | Encodage UTF-8, lignes, mots et caractères du fichier source (espaces et retours à la ligne compris pour les caractères) |
 | `.png` | Image ajustée sans déformation | Dimensions en pixels |
 
 L’inspecteur indique également le chemin, le suffixe, le poids, la date de modification et les permissions Unix.

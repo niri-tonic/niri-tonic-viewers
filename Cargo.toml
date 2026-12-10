@@ -7,6 +7,7 @@ license = "GPL-3.0-only"
 description = "An extensible, two-pane document viewer for Niri"
 
 [dependencies]
+unicode-segmentation = "1.12"
 gtk = { package = "gtk4", version = "0.11", features = ["v4_12"] }
 serde = { version = "1", features = ["derive"] }
 serde_yaml_ng = "0.10"
@@ -14,7 +15,6 @@ serde_json = "1"
 pulldown-cmark = { version = "0.13", default-features = false }
 syntect = { version = "5.3", default-features = false }
 two-face = { version = "0.5", default-features = false, features = ["syntect-fancy"] }
-unicode-width = "0.2"
 
 [profile.dev]
 debug = 0
