@@ -6,12 +6,12 @@ window { background: @background@; color: @text@; }
 .muted { color: @muted@; }
 .article { padding: 0 20px; font-size: 1.08em; }
 .markdown-code-frame { background-color: @background@; border: 1px solid @border@; border-radius: @radius@px; }
-.markdown-table-row { background-color: @background@; border: 1px solid @border@; border-top-width: 0; }
-.markdown-table-row.alternate { background-color: @surface@; }
-.markdown-table-row.header { background-color: @raised@; border-top-width: 1px; border-top-left-radius: @radius@px; border-top-right-radius: @radius@px; }
+.markdown-table-row { background-color: @surface@; border: 1px solid @border@; border-top-width: 0; }
+.markdown-table-row.alternate { background-color: @raised@; }
+.markdown-table-row.header { background-color: @background@; border-top-width: 1px; border-top-left-radius: @radius@px; border-top-right-radius: @radius@px; }
 .markdown-table-row.last { border-bottom-left-radius: @radius@px; border-bottom-right-radius: @radius@px; }
 .markdown-cell { padding: 6px 8px; margin-bottom: 1px; } /* Leave the row's bottom border outside the padding. */
-.markdown-cell.heading { margin-top: 1px; font-weight: bold; color: @accent@; }
+.markdown-cell.heading { margin-top: 1px; font-weight: bold; color: @text@; }
 .app-content label.article:focus-visible { background-color: transparent; }
 .article link { color: @accent@; }
 .article link:visited { color: #b48ead; }
