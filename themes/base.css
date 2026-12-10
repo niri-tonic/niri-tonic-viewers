@@ -1,6 +1,7 @@
-window { background: @background@; color: @text@; }
+window { background: @background@; color: @text@; font-family: "Comfortaa", sans-serif; }
 .app-content { padding: @spacing@px; }
 .column, .sidebar { background: @surface@; border-radius: @radius@px; padding: @spacing@px; }
+.column { font-family: "Geist", sans-serif; }
 .category { color: @accent@; font-size: 0.85em; font-weight: 700; }
 .path { font-family: monospace; }
 .muted { color: @muted@; }

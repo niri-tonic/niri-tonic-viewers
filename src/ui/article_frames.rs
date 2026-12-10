@@ -52,9 +52,10 @@ pub(super) fn add_inline(parent: &gtk::Overlay, label: &gtk::Label, spans: Vec<R
                     .as_chunks::<2>()
                     .0
                 {
-                    let x = ox + f64::from(pair[0]) / scale - 2.;
+                    let inset = 4.;
+                    let x = ox + f64::from(pair[0]) / scale - inset;
                     let y = oy + f64::from(top) / scale;
-                    let w = f64::from(pair[1] - pair[0]) / scale + 4.;
+                    let w = f64::from(pair[1] - pair[0]) / scale + 2. * inset;
                     let h = f64::from(bottom - top) / scale;
                     gtk::render_background(&context, cr, x, y, w, h);
                     gtk::render_frame(&context, cr, x, y, w, h);

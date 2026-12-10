@@ -4,6 +4,7 @@ pub use table::Table;
 /// Logical pixels between the visible edges of adjacent Markdown blocks.
 pub const BLOCK_GAP: i32 = 12;
 pub const CODE_INSET: i32 = 6;
+const CODE_FONT: &str = "Geist Mono,monospace";
 
 use super::{Document, Preview, Result};
 use gtk::glib::markup_escape_text as esc;
@@ -141,7 +142,7 @@ fn render_events<'a>(
                 let start = out.plain.len();
                 out.formatted(
                     &format!(
-                        "<span font_family=\"monospace\" foreground=\"#ebcb8b\">{}</span>",
+                        "<span font_family=\"{CODE_FONT}\" line_height=\"1.25\" foreground=\"#ebcb8b\">{}</span>",
                         esc(&s)
                     ),
                     &s,
@@ -149,9 +150,10 @@ fn render_events<'a>(
                 out.inline_code.push(start..out.plain.len());
             }
             Event::DisplayMath(s) => {
-                out.markup.push_str("<tt>");
+                out.markup
+                    .push_str(&format!("<span font_family=\"{CODE_FONT}\">"));
                 out.text(&s);
-                out.markup.push_str("</tt>");
+                out.markup.push_str("</span>");
                 out.separate(2);
             }
             Event::FootnoteReference(id) => {
@@ -189,9 +191,10 @@ fn render_events<'a>(
                     let start = out.plain.len();
                     let body = source.strip_suffix('\n').unwrap_or(&source);
                     out.code_blocks.push(start..start + body.len());
-                    out.markup.push_str("<tt>");
+                    out.markup
+                        .push_str(&format!("<span font_family=\"{CODE_FONT}\">"));
                     out.formatted(&code::highlight(body, lang), body);
-                    out.markup.push_str("</tt>");
+                    out.markup.push_str("</span>");
                     out.separate(2);
                 }
                 Tag::Table(alignments) => {
@@ -291,8 +294,9 @@ fn render_events<'a>(
                 Tag::DefinitionListTitle => out.markup.push_str("<b>"),
                 Tag::DefinitionListDefinition => out.text("    "),
                 Tag::MetadataBlock(kind) => {
-                    out.markup
-                        .push_str("<span font_family=\"monospace\" foreground=\"#8fbcbb\">");
+                    out.markup.push_str(&format!(
+                        "<span font_family=\"{CODE_FONT}\" foreground=\"#8fbcbb\">"
+                    ));
                     out.text(match kind {
                         MetadataBlockKind::YamlStyle => "---\n",
                         MetadataBlockKind::PlusesStyle => "+++\n",
