@@ -40,7 +40,7 @@ fn saluer(nom: &str) -> String {
 ## Tableau
 
 | Élément | Exemple | Quantité |
-| :--- | :---: | ---: |
+| :---: | :---: | :---: |
 | **Gras** | `code` | 3 |
 | *Italique* | ~~barré~~ | 24 |
 | Indice | ~indice~ | 1 |

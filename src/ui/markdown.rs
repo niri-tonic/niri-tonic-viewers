@@ -1,0 +1,138 @@
+use super::{Panes, article_frames, label, scroll};
+use crate::viewers::markdown::{Article, Table};
+use gtk::{gio, glib, graphene, prelude::*};
+use pulldown_cmark::Alignment;
+use std::{collections::HashMap, ops::Range, rc::Rc};
+
+pub(super) fn page(doc: Article, file: &gio::File, ui: &Rc<Panes>) -> gtk::Widget {
+    let page = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    page.set_valign(gtk::Align::Start);
+    let pane = scroll(&page);
+    let mut labels = Vec::new();
+    let mut targets = HashMap::new();
+    let (mut markup_start, mut plain_start) = (0, 0);
+    for next in doc.tables.iter().map(Some).chain([None]) {
+        let markup_end = next.map_or(doc.markup.len(), |t| t.markup.start);
+        let plain_end = next.map_or(usize::MAX, |t| t.plain.start);
+        let markup = doc.markup[markup_start..markup_end].trim_end();
+        if !markup.is_empty() {
+            let prose = label("", "article");
+            prose.set_markup(markup);
+            prose.set_max_width_chars(84);
+            let blocks = doc
+                .code_blocks
+                .iter()
+                .filter(|b| b.start >= plain_start && b.end <= plain_end)
+                .map(|b| b.start - plain_start..b.end - plain_start)
+                .collect();
+            for (id, index) in &doc.anchors {
+                if (plain_start..plain_end).contains(index) {
+                    targets.insert(id.clone(), (prose.downgrade(), index - plain_start));
+                }
+            }
+            let section = article_frames::page(&prose, blocks);
+            section.set_halign(gtk::Align::Center);
+            page.append(&section);
+            labels.push(prose);
+        }
+        if let Some(table) = next {
+            page.append(&grid(table, &doc.markup, &mut labels));
+            markup_start = table.markup.end;
+            plain_start = table.plain.end;
+        }
+    }
+
+    let targets = Rc::new(targets);
+    for label in labels {
+        let (targets, page, viewport, ui, base) = (
+            targets.clone(),
+            page.downgrade(),
+            pane.downgrade(),
+            Rc::downgrade(ui),
+            file.uri(),
+        );
+        label.connect_activate_link(move |_, href| {
+            if let Some(fragment) = href.strip_prefix('#') {
+                if let Some(id) = glib::Uri::unescape_string(fragment, None)
+                    && let Some((weak, index)) = targets.get(id.as_str())
+                    && let (Some(prose), Some(page), Some(viewport)) =
+                        (weak.upgrade(), page.upgrade(), viewport.upgrade())
+                    && let Some(origin) = prose.compute_point(&page, &graphene::Point::zero())
+                {
+                    let rect = prose.layout().index_to_pos(*index as i32);
+                    viewport.vadjustment().set_value(
+                        f64::from(origin.y())
+                            + f64::from(prose.layout_offsets().1 + rect.y() / gtk::pango::SCALE),
+                    );
+                }
+            } else if let Ok(uri) =
+                glib::Uri::resolve_relative(Some(&base), href, glib::UriFlags::PARSE_RELAXED)
+            {
+                if uri.starts_with("https://")
+                    || uri.starts_with("http://")
+                    || uri.starts_with("mailto:")
+                {
+                    return glib::Propagation::Proceed;
+                }
+                let file = gio::File::for_uri(&uri);
+                if let Some(ui) = ui.upgrade()
+                    && file.path().is_some_and(|p| ui.registry.find(&p).is_some())
+                {
+                    ui.open(file);
+                }
+            }
+            glib::Propagation::Stop
+        });
+    }
+    pane.upcast()
+}
+
+fn grid(table: &Table, markup: &str, labels: &mut Vec<gtk::Label>) -> gtk::ScrolledWindow {
+    let grid = gtk::Grid::builder()
+        .column_homogeneous(true)
+        .hexpand(true)
+        .build();
+    for (i, row) in table.rows.iter().enumerate() {
+        let bg = gtk::Box::builder()
+            .css_classes(["markdown-table-row"])
+            .can_target(false)
+            .build();
+        if i == 0 {
+            bg.add_css_class("header");
+        } else if i % 2 == 0 {
+            bg.add_css_class("alternate");
+        }
+        if i + 1 == table.rows.len() {
+            bg.add_css_class("last");
+        }
+        grid.attach(&bg, 0, i as i32, table.columns.len() as i32, 1);
+        for (j, alignment) in table.columns.iter().enumerate() {
+            let cell = label("", "markdown-cell");
+            let range = row.get(j).cloned().unwrap_or(Range::default());
+            cell.set_markup(&markup[range]);
+            if i == 0 {
+                cell.add_css_class("heading");
+            }
+            let (x, justify) = match alignment {
+                Alignment::Left => (0., gtk::Justification::Left),
+                Alignment::Right => (1., gtk::Justification::Right),
+                Alignment::Center | Alignment::None => (0.5, gtk::Justification::Center),
+            };
+            cell.set_xalign(x);
+            cell.set_justify(justify);
+            cell.set_max_width_chars(24);
+            cell.set_width_request(64);
+            grid.attach(&cell, j as i32, i as i32, 1, 1);
+            labels.push(cell);
+        }
+    }
+    // Very wide tables scroll locally, without widening the preview or inspector.
+    gtk::ScrolledWindow::builder()
+        .child(&grid)
+        .hscrollbar_policy(gtk::PolicyType::Automatic)
+        .vscrollbar_policy(gtk::PolicyType::Never)
+        .propagate_natural_height(true)
+        .margin_start(6)
+        .margin_end(6)
+        .build()
+}

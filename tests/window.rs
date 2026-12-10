@@ -38,6 +38,7 @@ fn windows_show_preview_and_file_details() {
     for (file, field) in [
         ("README.md", "UTF-8"),
         ("docs/markdown.md", "UTF-8"),
+        ("tests/fixtures/table.md", "UTF-8"),
         ("tests/fixtures/pixel.png", "2 × 1 px"),
         ("tests/fixtures/pages.pdf", "PAGES"),
     ] {
@@ -60,7 +61,29 @@ fn windows_show_preview_and_file_details() {
                 if side.width() > 0
                     && (1.9..2.2).contains(&(area.width() as f64 / side.width() as f64))
                 {
-                    if file.ends_with(".md") {
+                    if file.ends_with("/table.md") {
+                        let cells: Vec<_> = children
+                            .iter()
+                            .filter_map(|w| w.downcast_ref::<gtk::Label>())
+                            .filter(|w| w.has_css_class("markdown-cell"))
+                            .collect();
+                        assert_eq!(cells.len(), 9);
+                        if cells[4].width() == 0 {
+                            assert!(Instant::now() < deadline);
+                            continue;
+                        }
+                        assert!(cells[4].layout().line_count() > 1);
+                        for (i, c) in cells.iter().enumerate() {
+                            assert_eq!(c.xalign(), [0., 0.5, 1.][i % 3]);
+                            let (_, bounds) = c.layout().pixel_extents();
+                            assert!(
+                                bounds.width() <= c.width() + 1
+                                    && bounds.height() <= c.height() + 1,
+                                "Cell clips {}",
+                                c.text()
+                            );
+                        }
+                    } else if file.ends_with(".md") {
                         let article = children
                             .iter()
                             .find(|w| w.has_css_class("article"))
@@ -95,16 +118,27 @@ fn windows_show_preview_and_file_details() {
                             assert!(
                                 rows[0].has_css_class("header") && rows[4].has_css_class("last")
                             );
-                            for (frame, snippet) in frames
+                            let cells: Vec<_> = children
                                 .iter()
-                                .zip(["printf", "fmt.Println", "format!("])
-                                .chain(rows.iter().zip([
-                                    "Élément",
-                                    "Gras",
-                                    "Italique",
-                                    "Indice",
-                                    "Exposant",
-                                ]))
+                                .filter(|w| w.has_css_class("markdown-cell"))
+                                .collect();
+                            assert_eq!(cells.len(), 15);
+                            for col in 0..3 {
+                                let header = cells[col].compute_bounds(area).unwrap();
+                                for cell in cells.iter().skip(col).step_by(3) {
+                                    let rect = cell.compute_bounds(area).unwrap();
+                                    assert_eq!(
+                                        (rect.x(), rect.width()),
+                                        (header.x(), header.width())
+                                    );
+                                    assert_eq!(
+                                        cell.downcast_ref::<gtk::Label>().unwrap().xalign(),
+                                        0.5
+                                    );
+                                }
+                            }
+                            for (frame, snippet) in
+                                frames.iter().zip(["printf", "fmt.Println", "format!("])
                             {
                                 let pos = article
                                     .layout()

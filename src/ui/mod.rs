@@ -1,5 +1,6 @@
 use crate::viewers::{Details, Preview, Registry};
 mod article_frames;
+mod markdown;
 use gtk::{gdk, gio, glib, prelude::*};
 use std::{cell::Cell, os::unix::fs::MetadataExt, path::Path, rc::Rc};
 
@@ -142,49 +143,7 @@ fn picture(texture: &gdk::Texture) -> gtk::Picture {
 fn preview(content: Preview, file: &gio::File, ui: &Rc<Panes>) -> gtk::Widget {
     match content {
         Preview::Image(image) => picture(&image).upcast(),
-        Preview::Markup(document) => {
-            let article = label("", "article");
-            article.set_markup(&document.markup);
-            article.set_max_width_chars(84);
-            let page = article_frames::page(&article, document.code_blocks, document.tables);
-            page.set_halign(gtk::Align::Center);
-            page.set_valign(gtk::Align::Start);
-            let pane = scroll(&page);
-            let base = file.uri();
-            let ui = Rc::downgrade(ui);
-            let viewport = pane.downgrade();
-            article.connect_activate_link(move |label, href| {
-                if let Some(fragment) = href.strip_prefix('#') {
-                    let id = glib::Uri::unescape_string(fragment, None);
-                    if let Some(index) =
-                        id.and_then(|id| document.anchors.get(id.as_str()).copied())
-                        && let Some(viewport) = viewport.upgrade()
-                    {
-                        let rect = label.layout().index_to_pos(index as i32);
-                        viewport.vadjustment().set_value(
-                            (label.layout_offsets().1 + rect.y() / gtk::pango::SCALE) as f64,
-                        );
-                    }
-                } else if let Ok(uri) =
-                    glib::Uri::resolve_relative(Some(&base), href, glib::UriFlags::PARSE_RELAXED)
-                {
-                    if uri.starts_with("https://")
-                        || uri.starts_with("http://")
-                        || uri.starts_with("mailto:")
-                    {
-                        return glib::Propagation::Proceed;
-                    }
-                    let file = gio::File::for_uri(&uri);
-                    if let Some(ui) = ui.upgrade()
-                        && file.path().is_some_and(|p| ui.registry.find(&p).is_some())
-                    {
-                        ui.open(file);
-                    }
-                }
-                glib::Propagation::Stop
-            });
-            pane.upcast()
-        }
+        Preview::Markup(document) => markdown::page(document, file, ui),
         Preview::Pages { first, count, load } => {
             let pane = gtk::Box::new(gtk::Orientation::Vertical, 8);
             let pic = picture(&first);

@@ -1,5 +1,6 @@
 mod code;
 mod table;
+pub use table::Table;
 
 use super::{Document, Preview, Result};
 use gtk::glib::markup_escape_text as esc;
@@ -13,8 +14,7 @@ pub struct Article {
     /// UTF-8 byte positions, as used by the GTK label's Pango layout.
     pub anchors: HashMap<String, usize>,
     pub code_blocks: Vec<Range<usize>>,
-    /// One UTF-8 byte range per row, including its terminating newline.
-    pub tables: Vec<Vec<Range<usize>>>,
+    pub tables: Vec<Table>,
 }
 
 #[derive(Default)]
@@ -22,7 +22,7 @@ struct Run {
     markup: String,
     plain: String,
     code_blocks: Vec<Range<usize>>,
-    tables: Vec<Vec<Range<usize>>>,
+    tables: Vec<Table>,
 }
 impl Run {
     fn text(&mut self, s: &str) {
@@ -53,7 +53,7 @@ pub fn render(text: &str) -> Article {
     let mut anchors = HashMap::new();
     let run = render_events(&mut Parser::new_ext(text, options), &mut anchors);
     Article {
-        markup: run.markup.trim_end().into(),
+        markup: run.markup,
         anchors,
         code_blocks: run.code_blocks,
         tables: run.tables,
@@ -68,6 +68,7 @@ fn render_events<'a>(
     let mut lists = Vec::new();
     let mut links = Vec::new();
     let mut heading = None;
+    let mut quotes = Vec::new();
     while let Some(event) = events.next() {
         match event {
             Event::Text(s) | Event::Html(s) | Event::InlineHtml(s) => out.text(&s),
@@ -118,7 +119,12 @@ fn render_events<'a>(
                     out.markup.push_str("</tt>");
                     out.text("\n");
                 }
-                Tag::Table(alignments) => table::render(&mut out, &alignments, events),
+                Tag::Table(alignments) => {
+                    // Each prose section around a widget must be valid GTK markup.
+                    for _ in &quotes { out.markup.push_str("</span>"); }
+                    table::render(&mut out, alignments, events);
+                    for color in &quotes { out.markup.push_str(&format!("<span foreground=\"{color}\">")); }
+                }
                 Tag::Heading { level, id, .. } => {
                     heading = Some((id, out.plain.len()));
                     let (size, color) = [
@@ -174,6 +180,7 @@ fn render_events<'a>(
                         Some(BlockQuoteKind::Caution) => ("CAUTION", "#bf616a"),
                     };
                     out.markup.push_str(&format!("<span foreground=\"{color}\">"));
+                    quotes.push(color);
                     out.text("│  ");
                     if !name.is_empty() {
                         out.text(name);
@@ -250,6 +257,7 @@ fn render_events<'a>(
                     }
                 }
                 TagEnd::BlockQuote(_) => {
+                    quotes.pop();
                     out.markup.push_str("</span>");
                     out.text("\n");
                 }
