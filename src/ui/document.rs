@@ -212,7 +212,9 @@ impl Document {
         self.stack.visible_child_name().as_deref() == Some("source")
     }
     fn toggle_view(&self) {
-        self.clear();
+        // Keep GtkStack from moving focus into a selectable label on page
+        // change: GTK would select that label's text on keyboard focus.
+        self.stack.grab_focus();
         if self.raw_visible() {
             self.stack.set_visible_child_name("rendered");
             self.search.set_document(&self.labels);
@@ -220,6 +222,7 @@ impl Document {
             self.stack.set_visible_child_name("source");
             self.search.set_document(std::slice::from_ref(&self.raw));
         }
+        self.clear();
     }
     fn selected(&self, local: Option<&gtk::Label>) -> Option<String> {
         if self.raw_visible() {

@@ -241,6 +241,45 @@ fn pointer_selection_copies_markdown_across_table_cells() {
             "Intentional pointer motion did not restore hover"
         );
         menu.popdown();
+        input(&[
+            "mousemove",
+            "--window",
+            "%1",
+            &rx,
+            &ry,
+            "click",
+            "1",
+            "key",
+            "ctrl+s",
+        ])
+        .await;
+        glib::timeout_future(Duration::from_millis(80)).await;
+        let raw = find_label(window.upcast_ref(), "> [!NOTE]").unwrap();
+        assert!(
+            raw.selection_bounds().is_none(),
+            "Opening source selected its text"
+        );
+        let [x, y] = pos(&raw, 0);
+        input(&[
+            "mousemove",
+            "--window",
+            "%1",
+            &x,
+            &y,
+            "click",
+            "1",
+            "key",
+            "ctrl+a",
+            "ctrl+s",
+        ])
+        .await;
+        glib::timeout_future(Duration::from_millis(80)).await;
+        assert!(first.is_mapped());
+        assert!(
+            seen.iter()
+                .all(|l| l.selection_bounds().is_none() && !painted(l)),
+            "Returning to the document selected a rendered section"
+        );
         input(&["key", "ctrl+s", "ctrl+a", "ctrl+c"]).await;
         glib::timeout_future(Duration::from_millis(80)).await;
         assert!(find_label(window.upcast_ref(), "> [!NOTE]").is_some());
