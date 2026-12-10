@@ -28,15 +28,18 @@ pub(super) fn render<'a>(
             _ => {}
         }
     }
-    out.markup.push_str("<tt>");
+    let mut ranges = Vec::with_capacity(rows.len());
+    out.markup
+        .push_str("<span font_family=\"monospace\" line_height=\"1.6\">");
     for (i, row) in rows.into_iter().enumerate() {
+        let start = out.plain.len();
         if i == 0 {
             out.markup
                 .push_str("<span foreground=\"#88c0d0\" weight=\"bold\">");
         }
         for (j, cell) in row.into_iter().enumerate() {
             if j > 0 {
-                out.text("  │  ");
+                out.text("    ");
             }
             let pad = widths[j].saturating_sub(cell.plain.width());
             let left = match alignments[j] {
@@ -54,7 +57,9 @@ pub(super) fn render<'a>(
             out.markup.push_str("</span>");
         }
         out.text("\n");
+        ranges.push(start..out.plain.len());
     }
-    out.markup.push_str("</tt>");
+    out.tables.push(ranges);
+    out.markup.push_str("</span>");
     out.text("\n");
 }

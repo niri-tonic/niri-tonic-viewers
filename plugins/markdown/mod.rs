@@ -13,6 +13,8 @@ pub struct Article {
     /// UTF-8 byte positions, as used by the GTK label's Pango layout.
     pub anchors: HashMap<String, usize>,
     pub code_blocks: Vec<Range<usize>>,
+    /// One UTF-8 byte range per row, including its terminating newline.
+    pub tables: Vec<Vec<Range<usize>>>,
 }
 
 #[derive(Default)]
@@ -20,6 +22,7 @@ struct Run {
     markup: String,
     plain: String,
     code_blocks: Vec<Range<usize>>,
+    tables: Vec<Vec<Range<usize>>>,
 }
 impl Run {
     fn text(&mut self, s: &str) {
@@ -53,6 +56,7 @@ pub fn render(text: &str) -> Article {
         markup: run.markup.trim_end().into(),
         anchors,
         code_blocks: run.code_blocks,
+        tables: run.tables,
     }
 }
 

@@ -87,8 +87,24 @@ fn windows_show_preview_and_file_details() {
                                 .filter(|w| w.has_css_class("markdown-code-frame"))
                                 .collect();
                             assert_eq!(frames.len(), 3);
-                            for (frame, snippet) in
-                                frames.iter().zip(["printf", "fmt.Println", "format!("])
+                            let rows: Vec<_> = children
+                                .iter()
+                                .filter(|w| w.has_css_class("markdown-table-row"))
+                                .collect();
+                            assert_eq!(rows.len(), 5);
+                            assert!(
+                                rows[0].has_css_class("header") && rows[4].has_css_class("last")
+                            );
+                            for (frame, snippet) in frames
+                                .iter()
+                                .zip(["printf", "fmt.Println", "format!("])
+                                .chain(rows.iter().zip([
+                                    "Élément",
+                                    "Gras",
+                                    "Italique",
+                                    "Indice",
+                                    "Exposant",
+                                ]))
                             {
                                 let pos = article
                                     .layout()

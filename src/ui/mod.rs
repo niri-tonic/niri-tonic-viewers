@@ -1,5 +1,5 @@
 use crate::viewers::{Details, Preview, Registry};
-mod code_frames;
+mod article_frames;
 use gtk::{gdk, gio, glib, prelude::*};
 use std::{cell::Cell, os::unix::fs::MetadataExt, path::Path, rc::Rc};
 
@@ -146,7 +146,7 @@ fn preview(content: Preview, file: &gio::File, ui: &Rc<Panes>) -> gtk::Widget {
             let article = label("", "article");
             article.set_markup(&document.markup);
             article.set_max_width_chars(84);
-            let page = code_frames::page(&article, document.code_blocks);
+            let page = article_frames::page(&article, document.code_blocks, document.tables);
             page.set_halign(gtk::Align::Center);
             page.set_valign(gtk::Align::Start);
             let pane = scroll(&page);
