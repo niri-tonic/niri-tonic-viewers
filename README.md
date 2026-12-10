@@ -55,3 +55,8 @@ Faire glisser la souris sur les mots pour les sélectionner, puis **Ctrl+C** pou
 La configuration est facultative : copier `config.example.yaml` vers `$XDG_CONFIG_HOME/niri-tonic-viewer/config.yaml` (par défaut `~/.config/niri-tonic-viewer/config.yaml`). Les thèmes YAML de version 1 de Files sont compatibles avec `appearance.theme`. Les lecteurs intégrés fonctionnent sans configuration.
 
 Voir [Ajouter un lecteur](docs/extensions.md) pour brancher un exécutable sans recompiler ou développer un module Rust intégré.
+
+## Releases
+
+See [Binary releases](docs/release.md) for CI activation, native archive
+qualification and publication.

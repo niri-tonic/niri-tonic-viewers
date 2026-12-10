@@ -1,0 +1,129 @@
+name: maintenance
+on:
+  schedule:
+    - cron: '37 5 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: binary-maintenance
+  cancel-in-progress: false
+jobs:
+  maintenance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate independent maintenance routing
+        id: route
+        uses: tdesaules/github-actions/check/test-maintenance-event@CATALOG_RELEASE_SHA
+      - name: Create shared bot App token for Renovate
+        if: ${{ !cancelled() && steps.route.outcome == 'success' }}
+        id: bot-token
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349
+        with:
+          app-id: ${{ vars.BOT_APP_ID }}
+          private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+      - name: Update dependencies using the shared bot App
+        if: ${{ !cancelled() && steps.route.outcome == 'success' && steps.bot-token.outcome == 'success' }}
+        uses: tdesaules/github-actions/maintenance/update-dependencies@CATALOG_RELEASE_SHA
+        with:
+          repository: ${{ github.repository }}
+          token: ${{ steps.bot-token.outputs.token }}
+          dry-run: 'false'
+      - name: Enumerate documentation links
+        if: ${{ !cancelled() && steps.route.outcome == 'success' }}
+        id: files
+        uses: tdesaules/github-actions/workflow/get-changed-files@CATALOG_RELEASE_SHA
+        with:
+          full: 'true'
+          after: ${{ github.sha }}
+      - name: Check documentation links
+        if: ${{ !cancelled() && steps.files.outcome == 'success' && steps.files.outputs.lychee-changed == 'true' }}
+        uses: tdesaules/github-actions/lint/lychee@CATALOG_RELEASE_SHA
+        with:
+          files: ${{ steps.files.outputs.lychee-files }}
+          config: lychee.toml
+      - name: Retrieve verified archives from the latest public release
+        if: ${{ !cancelled() && steps.route.outcome == 'success' }}
+        id: published
+        uses: tdesaules/github-actions/workflow/read-published-binary-release@CATALOG_RELEASE_SHA
+        with:
+          token: ${{ github.token }}
+      - name: Generate advisory amd64 release SBOM
+        if: ${{ !cancelled() && steps.published.outputs.found == 'true' }}
+        id: sbom-amd64
+        continue-on-error: true
+        timeout-minutes: 10
+        uses: tdesaules/github-actions/security/new-sbom@CATALOG_RELEASE_SHA
+        with:
+          source: dir:.build/published/amd64
+          format: spdx-json
+          output: .build/security/amd64/sbom.spdx.json
+      - name: Rescan amd64 payload with current advisory data
+        if: ${{ !cancelled() && steps.sbom-amd64.outcome == 'success' }}
+        id: scan-amd64
+        continue-on-error: true
+        timeout-minutes: 15
+        uses: tdesaules/github-actions/security/test-vulnerabilities@CATALOG_RELEASE_SHA
+        with:
+          sbom: .build/security/amd64/sbom.spdx.json
+          fail-on: none
+          output: .build/security/amd64/grype.json
+      - name: Summarize actual maintenance scan outcomes
+        if: ${{ !cancelled() && steps.published.outputs.found == 'true' }}
+        continue-on-error: true
+        uses: tdesaules/github-actions/workflow/summarize-security@CATALOG_RELEASE_SHA
+        with:
+          subject: sha256:${{ steps.published.outputs.amd64_sha256 }}
+          sbom-outcome: ${{ steps.sbom-amd64.outcome }}
+          scan-outcome: ${{ steps.scan-amd64.outcome }}
+          sbom: .build/security/amd64/sbom.spdx.json
+          report: .build/security/amd64/grype.json
+          output: .build/security/amd64/summary.json
+      - name: Generate advisory arm64 release SBOM
+        if: ${{ !cancelled() && steps.published.outputs.found == 'true' }}
+        id: sbom-arm64
+        continue-on-error: true
+        timeout-minutes: 10
+        uses: tdesaules/github-actions/security/new-sbom@CATALOG_RELEASE_SHA
+        with:
+          source: dir:.build/published/arm64
+          format: spdx-json
+          output: .build/security/arm64/sbom.spdx.json
+      - name: Rescan arm64 payload with current advisory data
+        if: ${{ !cancelled() && steps.sbom-arm64.outcome == 'success' }}
+        id: scan-arm64
+        continue-on-error: true
+        timeout-minutes: 15
+        uses: tdesaules/github-actions/security/test-vulnerabilities@CATALOG_RELEASE_SHA
+        with:
+          sbom: .build/security/arm64/sbom.spdx.json
+          fail-on: none
+          output: .build/security/arm64/grype.json
+      - name: Summarize actual maintenance scan outcomes
+        if: ${{ !cancelled() && steps.published.outputs.found == 'true' }}
+        continue-on-error: true
+        uses: tdesaules/github-actions/workflow/summarize-security@CATALOG_RELEASE_SHA
+        with:
+          subject: sha256:${{ steps.published.outputs.arm64_sha256 }}
+          sbom-outcome: ${{ steps.sbom-arm64.outcome }}
+          scan-outcome: ${{ steps.scan-arm64.outcome }}
+          sbom: .build/security/arm64/sbom.spdx.json
+          report: .build/security/arm64/grype.json
+          output: .build/security/arm64/summary.json
+      - name: Retain advisory maintenance reports
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: maintenance-security-${{ github.run_id }}
+          path: .build/security/
+          include-hidden-files: true
+          if-no-files-found: warn
+          overwrite: true
