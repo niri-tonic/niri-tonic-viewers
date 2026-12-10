@@ -36,3 +36,6 @@ scrolledwindow { border: none; }
 popover.text-menu > contents { background: @raised@; color: @text@; border: none; box-shadow: none; border-radius: @radius@px; padding: @spacing@px; }
 popover.text-menu button { background: transparent; color: @text@; border: none; }
 popover.text-menu button:hover, popover.text-menu button:focus-visible { background: @background@; }
+tooltip { background: @background@; color: @text@; border: 1px solid @border@; border-radius: 8px; box-shadow: none; padding: 6px 10px; }
+tooltip > box { background: transparent; padding: 0; }
+tooltip label { color: @text@; text-shadow: none; }
