@@ -42,6 +42,8 @@ fn windows_show_preview_and_file_details() {
         ("tests/fixtures/table.md", "UTF-8"),
         ("tests/fixtures/pixel.png", "2 × 1 px"),
         ("tests/fixtures/images/rotated.JPG", "40 × 80 px"),
+        ("tests/fixtures/images/primary.heic", "32 × 24 px"),
+        ("tests/fixtures/images/mountains.svg", "160 × 96 px"),
         ("tests/fixtures/pages.pdf", "PAGES"),
         ("tests/fixtures/text.pdf", "PAGES"),
     ] {
@@ -93,8 +95,8 @@ fn windows_show_preview_and_file_details() {
                                 c.text()
                             );
                         }
-                    } else if file.ends_with(".JPG") || file.ends_with(".png") {
-                        verify_image(&win, &children);
+                    } else if file.contains("/images/") || file.ends_with(".png") {
+                        verify_image(&win, &children, field, file.ends_with(".svg"));
                     } else if file.ends_with("pages.pdf") {
                         if !children
                             .iter()
@@ -327,12 +329,17 @@ fn zoom_menu(canvas: &gtk::Widget) -> (gtk::Popover, Vec<gtk::Button>) {
     (menu, buttons)
 }
 
-fn verify_image(win: &gtk::Window, children: &[gtk::Widget]) {
+fn verify_image(win: &gtk::Window, children: &[gtk::Widget], dimensions: &str, vector: bool) {
     let pic = children
         .iter()
         .find_map(|w| w.downcast_ref::<gtk::Picture>())
         .unwrap();
-    let image = pic.paintable().unwrap();
+    let (w, h) = dimensions
+        .strip_suffix(" px")
+        .unwrap()
+        .split_once(" × ")
+        .unwrap();
+    let (w, h) = (w.parse::<i32>().unwrap(), h.parse::<i32>().unwrap());
     let scroll = pic
         .ancestor(gtk::ScrolledWindow::static_type())
         .unwrap()
@@ -352,6 +359,15 @@ fn verify_image(win: &gtk::Window, children: &[gtk::Widget]) {
     };
     assert_eq!(action.state().unwrap().get::<u32>(), Some(0));
     wait(&|| pic.width() > 0 && f64::from(pic.width()) == scroll.hadjustment().page_size());
+    let sharp = || {
+        pic.paintable().is_some_and(|p| {
+            p.intrinsic_width() == pic.width() * pic.scale_factor()
+                && p.intrinsic_height() == pic.height() * pic.scale_factor()
+        })
+    };
+    if vector {
+        wait(&sharp);
+    }
     let (menu, buttons) = zoom_menu(pic.upcast_ref());
     assert_eq!(
         buttons
@@ -362,7 +378,10 @@ fn verify_image(win: &gtk::Window, children: &[gtk::Widget]) {
     );
     buttons[2].emit_clicked();
     assert_eq!(action.state().unwrap().get::<u32>(), Some(100));
-    wait(&|| pic.width() == image.intrinsic_width() && pic.height() == image.intrinsic_height());
+    wait(&|| pic.width() == w && pic.height() == h);
+    if vector {
+        wait(&sharp);
+    }
     drop(menu);
 }
 

@@ -3,7 +3,7 @@ use gtk::{gdk, glib, prelude::*};
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits};
 use std::{
     fs::File,
-    io::{BufReader, Read},
+    io::{BufRead, BufReader, Read, Seek},
     path::Path,
     process::Command,
 };
@@ -24,7 +24,15 @@ const RASTERS: &[(&str, &[&str], ImageFormat)] = &[
 
 pub(super) fn register(registry: &mut Registry) -> Result<()> {
     for &(name, suffixes, _) in RASTERS {
-        registry.add(name.into(), suffixes, open_raster)?;
+        registry.add(name.into(), suffixes, open_image)?;
+    }
+    for (name, suffixes) in [
+        ("SVG", &["svg", "svgz"][..]),
+        ("AVIF", &["avif"]),
+        ("HEIF", &["heif", "hif"]),
+        ("HEIC", &["heic"]),
+    ] {
+        registry.add(name.into(), suffixes, open_image)?;
     }
     registry.add(
         "Camera RAW".into(),
@@ -36,8 +44,23 @@ pub(super) fn register(registry: &mut Registry) -> Result<()> {
     )
 }
 
-fn open_raster(path: &Path) -> Result<Document> {
-    let reader = ImageReader::new(BufReader::new(File::open(path).map_err(|e| e.to_string())?))
+fn open_image(path: &Path) -> Result<Document> {
+    let mut input = BufReader::new(File::open(path).map_err(|e| e.to_string())?);
+    let prefix = input.fill_buf().map_err(|e| e.to_string())?;
+    if prefix.len() >= 12 && &prefix[4..8] == b"ftyp" {
+        return heif(input);
+    }
+    let compressed = prefix.starts_with(b"\x1f\x8b");
+    if compressed
+        || prefix
+            .strip_prefix(b"\xef\xbb\xbf")
+            .unwrap_or(prefix)
+            .trim_ascii_start()
+            .starts_with(b"<")
+    {
+        return svg::open(input, compressed);
+    }
+    let reader = ImageReader::new(input)
         .with_guessed_format()
         .map_err(|e| e.to_string())?;
     let &(name, _, format) = RASTERS
@@ -55,6 +78,38 @@ fn open_raster(path: &Path) -> Result<Document> {
         raster(reader).map_err(|e| format!("{name}: {e}"))?
     };
     let mut doc = document(texture);
+    doc.details.push(("Type".into(), name.into()));
+    Ok(doc)
+}
+
+fn heif(mut reader: BufReader<File>) -> Result<Document> {
+    let info = heifer::read_info_reader(&mut reader)
+        .map_err(|e| format!("Invalid HEIF container: {e}"))?;
+    if !info.has_primary_image {
+        return Err("No primary still image in the HEIF container".into());
+    }
+    let name = match info.kind {
+        heifer::FileKind::Avif => "AVIF",
+        heifer::FileKind::Heic => "HEIC",
+        _ if &info.item_type.0 == b"av01" => "AVIF",
+        _ => "HEIF",
+    };
+    reader.rewind().map_err(|e| e.to_string())?;
+    let options = heifer::Options::new()
+        .with_max_pixels(128 * 1024 * 1024)
+        .with_fallback_to_coded_color(true);
+    let img =
+        heifer::decode_reader_srgb_rgba8(reader, &options).map_err(|e| format!("{name}: {e}"))?;
+    let mut doc = document(
+        gdk::MemoryTexture::new(
+            img.width as i32,
+            img.height as i32,
+            gdk::MemoryFormat::R8g8b8a8,
+            &glib::Bytes::from_owned(img.data),
+            img.width as usize * 4,
+        )
+        .upcast(),
+    );
     doc.details.push(("Type".into(), name.into()));
     Ok(doc)
 }
@@ -121,3 +176,4 @@ fn raw(path: &Path) -> Result<Document> {
     .map_err(|e| format!("Cannot decode camera RAW (requires ImageMagick 7 with LibRaw): {e}"))?;
     png(bytes).map(document)
 }
+pub(crate) mod svg;

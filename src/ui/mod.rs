@@ -183,6 +183,7 @@ impl Panes {
 fn preview(content: Preview, file: &gio::File, ui: &Rc<Panes>) -> gtk::Widget {
     match content {
         Preview::Image(image) => zoom::image(&image, ui),
+        Preview::Vector { svg, first } => zoom::vector(svg, &first, ui),
         Preview::Markup(document) => markdown::page(*document, file, ui),
         Preview::Pages(book) => pdf::page(book, ui),
     }

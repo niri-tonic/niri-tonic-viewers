@@ -245,6 +245,57 @@ fn develops_a_camera_raw() {
 }
 
 #[test]
+fn primary_heif_images_are_detected_and_decoded() {
+    let registry = Registry::new(vec![]).unwrap();
+    for (name, kind) in [
+        ("primary.avif", "AVIF"),
+        ("primary.heic", "HEIC"),
+        ("primary.heif", "HEIF"),
+    ] {
+        let path = Path::new("tests/fixtures/images").join(name);
+        assert_eq!(registry.find(&path).unwrap().name, kind);
+        // All raster suffixes route by signature, even if a photo was renamed.
+        let doc = (registry.find(Path::new("photo.PNG")).unwrap().load)(&path).unwrap();
+        assert!(doc.details.contains(&("Type".into(), kind.into())));
+        let Preview::Image(image) = doc.preview else {
+            panic!("Expected decoded image");
+        };
+        assert_eq!((image.width(), image.height()), (32, 24));
+        let mut d = gtk::gdk::TextureDownloader::new(&image);
+        d.set_format(gtk::gdk::MemoryFormat::R8g8b8a8);
+        let bytes = d.download_bytes().0;
+        assert!(
+            bytes[0] > 180 && bytes[1] < 80 && bytes[2] < 80 && bytes[3] == 255,
+            "{name}: {:?}",
+            &bytes[..4]
+        );
+    }
+}
+
+#[test]
+fn vector_images_render_at_requested_size_with_transparency() {
+    let registry = Registry::new(vec![]).unwrap();
+    for (name, kind) in [("mountains.svg", "SVG"), ("mountains.svgz", "SVGZ")] {
+        let path = Path::new("tests/fixtures/images").join(name);
+        let doc = (registry.find(&path).unwrap().load)(&path).unwrap();
+        assert!(doc.details.contains(&("Type".into(), kind.into())));
+        let Preview::Vector { svg, first } = doc.preview else {
+            panic!("Expected vector image");
+        };
+        assert_eq!(svg.dimensions(), (160., 96.));
+        assert_eq!((first.width(), first.height()), (160, 96));
+        let large = svg.render(640, 384).unwrap();
+        assert_eq!((large.width(), large.height()), (640, 384));
+        let mut d = gtk::gdk::TextureDownloader::new(&large);
+        d.set_format(gtk::gdk::MemoryFormat::R8g8b8a8);
+        let (bytes, stride) = d.download_bytes();
+        assert_eq!(bytes[3], 0);
+        let sun = 124 * stride + 452 * 4;
+        assert_eq!(&bytes[sun..sun + 4], &[235, 203, 139, 255]);
+    }
+}
+
+#[test]
 fn pdf_loads_the_requested_page() {
     let path = Path::new("tests/fixtures/pages.pdf");
     let viewer = Registry::new(vec![]).unwrap().find(path).unwrap();

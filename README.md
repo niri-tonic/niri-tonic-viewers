@@ -7,6 +7,8 @@ Visionneuse GTK4 pour le bureau Niri. L’aperçu occupe les deux tiers de la fe
 | `.pdf` | Navigation par page, zoom adaptatif, recherche et sélection du texte | Nombre total de pages, format, version PDF, auteur si disponible ; lignes, mots, caractères et estimation des tokens de la page active |
 | `.md`, `.markdown` | Markdown en couleurs Nord, liens, tableaux, notes et coloration syntaxique des blocs de code | Encodage UTF-8, lignes, mots et caractères du fichier source (espaces et retours à la ligne compris pour les caractères) |
 | PNG, JPEG, GIF, TIFF, BMP, WebP, Netpbm | Aperçu avec zoom, première image pour les fichiers animés ou multipages | Format et dimensions en pixels |
+| SVG, SVGZ | Aperçu vectoriel recalculé au zoom et au redimensionnement, transparence conservée | Format et dimensions intrinsèques |
+| AVIF, HEIF, HEIC | Image principale du conteneur, avec les transformations de présentation | Format détecté et dimensions affichées |
 | RAW photo (DNG, NEF, CR2/CR3, ARW, RAF, RW2, ORF, etc.) | Même aperçu, décodage local par ImageMagick avec LibRaw | Extension et dimensions de l’image développée |
 
 L’inspecteur indique également le chemin, le suffixe, le poids, la date de modification et les permissions Unix.
@@ -22,6 +24,8 @@ Le [document de démonstration](docs/markdown.md) permet de tester les syntaxes 
 Sous Fedora, installer Rust ≥ 1.92, Cargo, `gcc`, `gtk4-devel` (GTK ≥ 4.12), `poppler-utils` et `desktop-file-utils`.
 
 Pour les RAW photo uniquement, installer aussi `ImageMagick` version 7 avec le délégué `raw` (visible dans `magick -version`). Les appareils et variantes pris en charge dépendent de la version de LibRaw ; un tampon de pixels brut sans métadonnées n’est pas un RAW photo.
+
+Les lecteurs `.svg` / `.svgz` et `.avif` / `.heif` / `.hif` / `.heic` sont intégrés au binaire Rust (`resvg` et `heifer`). Les SVG sont affichés comme dessins statiques avec leurs ressources incorporées ; les séquences HEIF/AVIF ne sont pas lues comme des vidéos.
 
 ```sh
 cargo run --locked -- README.md

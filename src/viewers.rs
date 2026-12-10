@@ -9,6 +9,7 @@ use std::{
 
 #[path = "../plugins/images/mod.rs"]
 mod images;
+pub use images::svg::Svg;
 #[path = "../plugins/markdown/mod.rs"]
 pub mod markdown;
 #[path = "../plugins/pdf/mod.rs"]
@@ -19,6 +20,7 @@ pub type Result<T> = std::result::Result<T, String>;
 pub type PageLoader = Arc<dyn Fn(u32) -> Result<gdk::Texture> + Send + Sync>;
 pub enum Preview {
     Image(gdk::Texture),
+    Vector { svg: Arc<Svg>, first: gdk::Texture },
     Markup(Box<markdown::Article>),
     Pages(crate::pages::Pages),
 }

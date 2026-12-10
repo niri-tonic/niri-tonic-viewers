@@ -1,6 +1,8 @@
 mod sizing;
+mod vector;
 use gtk::{gdk, gio, glib, prelude::*};
 use std::{cell::Cell, rc::Rc};
+pub(super) use vector::vector;
 const ADAPTIVE: u32 = 0;
 pub(super) const ZOOM: [(u32, &str); 4] = [
     (ADAPTIVE, "Auto"),
@@ -198,13 +200,21 @@ impl Zoom {
 }
 
 pub(super) fn image(texture: &gdk::Texture, ui: &super::Panes) -> gtk::Widget {
-    let view = Zoom::new(
+    image_view(
         texture,
         (f64::from(texture.width()), f64::from(texture.height())),
-    );
+        ui,
+    )
+    .viewport
+    .clone()
+    .upcast()
+}
+
+fn image_view(texture: &gdk::Texture, pixels: (f64, f64), ui: &super::Panes) -> Rc<Zoom> {
+    let view = Zoom::new(texture, pixels);
     if let Some(window) = ui.workspace.root().and_downcast::<gtk::ApplicationWindow>() {
         view.install_actions(&window, || {});
     }
     super::text_menu::attach_image(&view.scroll);
-    view.viewport.clone().upcast()
+    view
 }
