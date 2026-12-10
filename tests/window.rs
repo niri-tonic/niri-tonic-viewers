@@ -358,6 +358,24 @@ fn verify_pdf(win: &gtk::Window, children: &[gtk::Widget]) {
     };
     assert_eq!(zoom.state().unwrap().get::<u32>(), Some(0));
     wait(&fits);
+    let floating = children
+        .iter()
+        .find(|w| w.has_css_class("pdf-zoom"))
+        .unwrap();
+    let viewport = floating
+        .parent()
+        .unwrap()
+        .downcast::<gtk::Overlay>()
+        .unwrap();
+    assert_eq!(
+        viewport.child().unwrap(),
+        scroll.clone().upcast::<gtk::Widget>()
+    );
+    assert_eq!(canvas.compute_bounds(&viewport).unwrap().y(), 0.);
+    assert!(widgets(floating.clone()).iter().any(|w| {
+        w.downcast_ref::<gtk::Label>()
+            .is_some_and(|l| l.text() == "Auto")
+    }));
     let original = canvas.width();
     scroll.set_margin_end(48);
     wait(&|| fits() && canvas.width() < original);
@@ -419,25 +437,21 @@ fn verify_pdf(win: &gtk::Window, children: &[gtk::Widget]) {
             .iter()
             .any(|b| b.label().as_deref() == Some("View Source"))
     );
-    let category = widgets(menu.upcast())
+    let category = menu.child().unwrap().first_child().unwrap();
+    assert!(category.has_css_class("zoom-category"));
+    let options: Vec<_> = widgets(category)
         .into_iter()
-        .find_map(|w| w.downcast::<gtk::Expander>().ok())
-        .unwrap();
-    assert_eq!(category.label().as_deref(), Some("Zoom"));
-    category.set_expanded(true);
-    let options: Vec<_> = widgets(category.upcast())
-        .into_iter()
-        .filter_map(|w| w.downcast::<gtk::CheckButton>().ok())
+        .filter_map(|w| w.downcast::<gtk::ToggleButton>().ok())
         .collect();
     assert_eq!(
         options
             .iter()
             .map(|b| b.label().unwrap().to_string())
             .collect::<Vec<_>>(),
-        ["Adaptive", "75 %", "100 %", "125 %"]
+        ["A", "75%", "100%", "125%"]
     );
     assert!(options[2].is_active());
-    options[1].emit_activate();
+    options[1].emit_clicked();
     assert_eq!(zoom.state().unwrap().get::<u32>(), Some(75));
 
     let find = appwin.lookup_action("find").unwrap();

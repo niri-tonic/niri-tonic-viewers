@@ -17,7 +17,7 @@ use std::{
 
 const ADAPTIVE: u32 = 0;
 pub(super) const ZOOM: [(u32, &str); 4] = [
-    (ADAPTIVE, "Adaptive"),
+    (ADAPTIVE, "Auto"),
     (75, "75 %"),
     (100, "100 %"),
     (125, "125 %"),
@@ -32,6 +32,52 @@ pub(super) fn zoom_model() -> gio::Menu {
         menu.append_item(&item);
     }
     menu
+}
+
+pub(super) fn append_zoom_tiles(rows: &gtk::Box, menu: &gtk::Popover, zoom: &gio::Action) {
+    let group = gtk::Box::new(gtk::Orientation::Vertical, 4);
+    group.add_css_class("zoom-category");
+    group.append(
+        &gtk::Label::builder()
+            .label("ZOOM")
+            .xalign(0.)
+            .css_classes(["category"])
+            .build(),
+    );
+    let tiles = gtk::Box::builder()
+        .orientation(gtk::Orientation::Horizontal)
+        .spacing(4)
+        .homogeneous(true)
+        .halign(gtk::Align::Start)
+        .build();
+    let mut first = None;
+    for (value, name) in ZOOM {
+        let short = if value == ADAPTIVE {
+            "A".into()
+        } else {
+            format!("{value}%")
+        };
+        let tile = gtk::ToggleButton::with_label(&short);
+        tile.set_tooltip_text(Some(name));
+        tile.update_property(&[gtk::accessible::Property::Label(name)]);
+        tile.set_group(first.as_ref());
+        first.get_or_insert_with(|| tile.clone());
+        zoom.bind_property("state", &tile, "active")
+            .transform_to(move |_, state: glib::Variant| state.get::<u32>().map(|v| v == value))
+            .sync_create()
+            .build();
+        let zoom = zoom.clone();
+        let popup = menu.downgrade();
+        tile.connect_clicked(move |_| {
+            zoom.activate(Some(&value.to_variant()));
+            if let Some(p) = popup.upgrade() {
+                p.popdown();
+            }
+        });
+        tiles.append(&tile);
+    }
+    group.append(&tiles);
+    rows.append(&group);
 }
 
 struct Reader {
@@ -55,7 +101,7 @@ struct Reader {
     prev: gtk::Button,
     next: gtk::Button,
     status: gtk::Label,
-    zoom_button: gtk::MenuButton,
+    zoom_caption: gtk::Label,
     stats_values: [gtk::Label; 4],
     stats_cache: RefCell<HashMap<usize, Option<TextStats>>>,
 }
@@ -99,25 +145,31 @@ pub(super) fn page(book: Pages, ui: &Rc<Panes>) -> gtk::Widget {
         index,
     } = book;
     let root = gtk::Box::new(gtk::Orientation::Vertical, 8);
-    let header = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     let status = gtk::Label::builder()
         .css_classes(["muted"])
         .xalign(0.)
         .hexpand(true)
         .wrap(true)
         .build();
-    header.append(&status);
+    let zoom_caption = gtk::Label::new(Some("Auto"));
+    let caption = gtk::Box::new(gtk::Orientation::Horizontal, 5);
+    let lens = gtk::Image::from_icon_name("system-search-symbolic");
+    lens.set_pixel_size(14);
+    caption.append(&lens);
+    caption.append(&zoom_caption);
+    caption.append(&gtk::Image::from_icon_name("pan-down-symbolic"));
     let zoom = gtk::MenuButton::builder()
         .tooltip_text("Page zoom (Ctrl++ / Ctrl+-)")
-        .label("Adaptive")
-        .always_show_arrow(true)
+        .child(&caption)
+        .halign(gtk::Align::End)
+        .valign(gtk::Align::Start)
+        .margin_top(6)
+        .margin_end(20)
         .css_classes(["pdf-zoom"])
         .build();
     let popup = gtk::PopoverMenu::from_model(Some(&zoom_model()));
     popup.add_css_class("pdf-zoom-menu");
     zoom.set_popover(Some(&popup));
-    header.append(&zoom);
-    root.append(&header);
 
     // Both overlays fill the exact same page rectangle. The pixel resolution
     // of the cached raster is independent of its zoom and the monitor scale.
@@ -140,7 +192,10 @@ pub(super) fn page(book: Pages, ui: &Rc<Panes>) -> gtk::Widget {
     canvas.update_property(&[gtk::accessible::Property::Label("PDF page")]);
     paper.add_overlay(&canvas);
     let scroll = super::scroll(&paper);
-    root.append(&scroll);
+    let viewport = gtk::Overlay::builder().child(&scroll).vexpand(true).build();
+    viewport.add_overlay(&zoom);
+    root.append(&viewport);
+    root.append(&status);
 
     let bar = gtk::Box::builder()
         .orientation(gtk::Orientation::Horizontal)
@@ -187,7 +242,7 @@ pub(super) fn page(book: Pages, ui: &Rc<Panes>) -> gtk::Widget {
         prev,
         next,
         status,
-        zoom_button: zoom,
+        zoom_caption,
         stats_values: TextStats::FIELDS.map(|key| ui.add_detail(key, "…")),
         stats_cache: Default::default(),
     });
@@ -260,7 +315,7 @@ impl Reader {
             gtk::PolicyType::Automatic,
         );
         if let Some((_, label)) = ZOOM.iter().find(|(value, _)| *value == z) {
-            self.zoom_button.set_label(label);
+            self.zoom_caption.set_text(label);
         }
         self.canvas.queue_draw();
     }
@@ -327,6 +382,7 @@ impl Reader {
         } else {
             self.status.set_text("Reading text…");
         }
+        self.status.set_visible(!self.status.text().is_empty());
     }
     fn install_actions(self: &Rc<Self>, window: &gtk::ApplicationWindow) {
         let action = gio::SimpleAction::new_stateful(

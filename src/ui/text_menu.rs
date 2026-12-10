@@ -38,6 +38,12 @@ fn attach_inner<W: IsA<gtk::Widget> + Clone>(
         let rows = gtk::Box::new(gtk::Orientation::Vertical, 2);
         rows.set_focusable(pointer);
         rows.set_width_request(230);
+        if pdf_text.is_some()
+            && let Some(window) = anchor.root().and_downcast::<gtk::ApplicationWindow>()
+            && let Some(zoom) = window.lookup_action("pdf-zoom")
+        {
+            super::pdf::append_zoom_tiles(&rows, &menu, &zoom);
+        }
         let copy = row(&rows, "Copy");
         copy.set_sensitive(selected.is_some());
         let clipboard = anchor.clipboard();
@@ -76,56 +82,23 @@ fn attach_inner<W: IsA<gtk::Widget> + Clone>(
                 glib::idle_add_local_once(move || find.activate(None));
             });
         }
-        if let Some(window) = anchor.root().and_downcast::<gtk::ApplicationWindow>() {
-            if let Some(zoom) = window.lookup_action("pdf-zoom")
-                && pdf_text.is_some()
-            {
-                let category = gtk::Expander::builder()
-                    .label("Zoom")
-                    .css_classes(["zoom-category"])
-                    .build();
-                let choices = gtk::Box::new(gtk::Orientation::Vertical, 2);
-                let mut first = None;
-                for (value, name) in super::pdf::ZOOM {
-                    let b = gtk::CheckButton::with_label(name);
-                    b.set_group(first.as_ref());
-                    first.get_or_insert_with(|| b.clone());
-                    zoom.bind_property("state", &b, "active")
-                        .transform_to(move |_, state: glib::Variant| {
-                            state.get::<u32>().map(|v| v == value)
-                        })
-                        .sync_create()
-                        .build();
-                    let popup = menu.downgrade();
-                    let zoom = zoom.clone();
-                    b.connect_activate(move |_| {
-                        zoom.activate(Some(&value.to_variant()));
-                        if let Some(p) = popup.upgrade() {
-                            p.popdown();
-                        }
-                    });
-                    choices.append(&b);
+        if let Some(window) = anchor.root().and_downcast::<gtk::ApplicationWindow>()
+            && window.lookup_action("pdf-zoom").is_none()
+            && window.lookup_action("find").is_some_and(|a| a.is_enabled())
+        {
+            let source = row(&rows, "View Source");
+            let popup = menu.downgrade();
+            let window = window.downgrade();
+            source.connect_clicked(move |_| {
+                if let Some(p) = popup.upgrade() {
+                    p.popdown();
                 }
-                category.set_child(Some(&choices));
-                rows.append(&category);
-            } else if window.lookup_action("pdf-zoom").is_none()
-                && window.lookup_action("find").is_some_and(|a| a.is_enabled())
-            {
-                let source = row(&rows, "View Source");
-                let popup = menu.downgrade();
-                let window = window.downgrade();
-                source.connect_clicked(move |_| {
-                    if let Some(p) = popup.upgrade() {
-                        p.popdown();
-                    }
-                    if let Some(w) = window.upgrade() {
-                        glib::idle_add_local_once(move || {
-                            let _ =
-                                gtk::prelude::WidgetExt::activate_action(&w, "doc.source", None);
-                        });
-                    }
-                });
-            }
+                if let Some(w) = window.upgrade() {
+                    glib::idle_add_local_once(move || {
+                        let _ = gtk::prelude::WidgetExt::activate_action(&w, "doc.source", None);
+                    });
+                }
+            });
         }
         menu.set_child(Some(&rows));
         menu.set_parent(&anchor);
