@@ -178,6 +178,61 @@ fn png_is_decoded_with_its_dimensions() {
 }
 
 #[test]
+fn raster_formats_decode_and_report_oriented_dimensions() {
+    let registry = Registry::new(vec![]).unwrap();
+    for (name, kind, w, h) in [
+        ("rotated.JPG", "JPEG", 40, 80),
+        ("bitmap.bmp", "BMP", 3, 2),
+        ("frames.gif", "GIF", 3, 2),
+        ("pages.tif", "TIFF", 3, 2),
+        ("pixels.webp", "WebP", 3, 2),
+        ("pixels.ppm", "Netpbm", 3, 2),
+    ] {
+        let path = Path::new("tests/fixtures/images").join(name);
+        let reader = registry.find(&path).unwrap();
+        assert_eq!(reader.name, kind);
+        let doc = (reader.load)(&path).unwrap();
+        assert!(
+            doc.details
+                .iter()
+                .any(|(_, v)| v == &format!("{w} × {h} px"))
+        );
+        let Preview::Image(texture) = doc.preview else {
+            panic!("{name} did not return an image");
+        };
+        assert_eq!((texture.width(), texture.height()), (w, h));
+        if kind != "JPEG" {
+            let mut downloader = gtk::gdk::TextureDownloader::new(&texture);
+            downloader.set_format(gtk::gdk::MemoryFormat::R8g8b8a8);
+            assert_eq!(
+                &downloader.download_bytes().0[..4],
+                &[255, 0, 0, 255],
+                "{name}: first image"
+            );
+        }
+    }
+    for (name, kind) in [
+        ("image.PGG", "PNG"),
+        ("image.BPM", "BMP"),
+        ("image.JPEG", "JPEG"),
+        ("image.TIFF", "TIFF"),
+        ("image.NEF", "Camera RAW"),
+    ] {
+        assert_eq!(registry.find(Path::new(name)).unwrap().name, kind);
+    }
+}
+
+#[test]
+#[ignore = "requires ImageMagick 7 with LibRaw"]
+fn develops_a_camera_raw() {
+    let p = Path::new("tests/fixtures/images/sensor.dng");
+    let reader = Registry::new(vec![]).unwrap().find(p).unwrap();
+    let doc = (reader.load)(p).unwrap();
+    assert!(doc.details.iter().any(|(_, v)| v == "64 × 64 px"));
+    assert!((reader.load)(Path::new("tests/fixtures/example.json")).is_err());
+}
+
+#[test]
 fn pdf_loads_the_requested_page() {
     let path = Path::new("tests/fixtures/pages.pdf");
     let viewer = Registry::new(vec![]).unwrap().find(path).unwrap();

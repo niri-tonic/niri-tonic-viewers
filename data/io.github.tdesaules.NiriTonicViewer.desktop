@@ -8,5 +8,5 @@ TryExec=niri-tonic-viewer
 Icon=io.github.tdesaules.NiriTonicViewer
 Terminal=false
 Categories=Office;Viewer;
-MimeType=application/pdf;text/markdown;image/png;
+MimeType=application/pdf;text/markdown;image/png;image/jpeg;image/gif;image/tiff;image/bmp;image/webp;image/x-portable-anymap;image/x-portable-bitmap;image/x-portable-graymap;image/x-portable-pixmap;image/x-dcraw;image/x-adobe-dng;image/x-canon-cr2;image/x-canon-cr3;image/x-canon-crw;image/x-nikon-nef;image/x-nikon-nrw;image/x-sony-arw;image/x-sony-sr2;image/x-sony-srf;image/x-fuji-raf;image/x-panasonic-rw;image/x-panasonic-rw2;image/x-olympus-orf;image/x-pentax-pef;image/x-samsung-srw;
 StartupNotify=true

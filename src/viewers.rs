@@ -7,12 +7,12 @@ use std::{
     sync::Arc,
 };
 
+#[path = "../plugins/images/mod.rs"]
+mod images;
 #[path = "../plugins/markdown/mod.rs"]
 pub mod markdown;
 #[path = "../plugins/pdf/mod.rs"]
 pub mod pdf;
-#[path = "../plugins/png/mod.rs"]
-mod png;
 
 pub type Details = Vec<(String, String)>;
 pub type Result<T> = std::result::Result<T, String>;
@@ -38,7 +38,7 @@ impl Registry {
         let mut registry = Self(BTreeMap::new());
         registry.add("PDF".into(), ["pdf"], pdf::open)?;
         registry.add("Markdown".into(), ["md", "markdown"], markdown::open)?;
-        registry.add("PNG".into(), ["png"], png::open)?;
+        images::register(&mut registry)?;
         for ext in external {
             if !ext.executable.is_absolute()
                 || ext.suffixes.is_empty()
