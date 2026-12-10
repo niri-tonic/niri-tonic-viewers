@@ -3,6 +3,7 @@ mod table;
 pub use table::Table;
 /// Logical pixels between the visible edges of adjacent Markdown blocks.
 pub const BLOCK_GAP: i32 = 12;
+pub const LIST_ITEM_GAP: i32 = 6;
 pub const CODE_INSET: i32 = 6;
 const CODE_FONT: &str = "Geist Mono,monospace";
 
@@ -54,7 +55,7 @@ impl Run {
         self.pending_breaks = self.pending_breaks.max(breaks);
     }
 
-    fn flush_separator(&mut self, next_is_code: bool) {
+    fn flush_separator(&mut self, next_is_code: bool, between_items: bool) {
         let breaks = std::mem::take(&mut self.pending_breaks);
         if breaks == 0
             || self.plain.is_empty()
@@ -76,8 +77,12 @@ impl Run {
         if !self.plain.ends_with('\n') {
             self.text("\n");
         }
-        if breaks == 2 {
-            let gap = BLOCK_GAP + CODE_INSET * (i32::from(after_code) + i32::from(next_is_code));
+        if breaks == 2 || between_items {
+            let gap = if between_items {
+                LIST_ITEM_GAP
+            } else {
+                BLOCK_GAP
+            } + CODE_INSET * (i32::from(after_code) + i32::from(next_is_code));
             self.formatted(
                 &format!(
                     "<span line_height=\"{}\">\n</span>",
@@ -175,6 +180,7 @@ fn render_events<'a>(
     let mut out = Run::default();
     let mut lists = Vec::new();
     let mut pending_bullet = None;
+    let mut previous_item_ended = false;
     let mut links = Vec::new();
     let mut heading = None;
     let mut quotes = Vec::new();
@@ -186,8 +192,12 @@ fn render_events<'a>(
             if matches!(event, Event::Start(Tag::List(_))) {
                 out.separate(1);
             }
-            out.flush_separator(matches!(event, Event::Start(Tag::CodeBlock(_))));
+            out.flush_separator(
+                matches!(event, Event::Start(Tag::CodeBlock(_))),
+                previous_item_ended && matches!(event, Event::Start(Tag::Item)),
+            );
         }
+        previous_item_ended = matches!(event, Event::End(TagEnd::Item));
         if !matches!(event, Event::Start(Tag::Paragraph))
             && let Some(bullet) = pending_bullet.take()
             && !matches!(event, Event::TaskListMarker(_))

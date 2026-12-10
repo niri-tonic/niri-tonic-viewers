@@ -245,25 +245,31 @@ fn windows_show_preview_and_file_details() {
 }
 
 fn verify_markdown_block_spacing() {
-    use niri_tonic_viewer::viewers::markdown::{BLOCK_GAP, render};
+    use niri_tonic_viewer::viewers::markdown::{BLOCK_GAP, LIST_ITEM_GAP, render};
     let doc = render("# Grand\n\n###### Petit\n\nTexte\n\n- Un\n- Deux\n\nParagraphe");
     let label = gtk::Label::new(None);
     label.set_markup(&doc.markup);
     assert_eq!(
         label.text(),
-        "Grand\n\nPetit\n\nTexte\n\n•  Un\n•  Deux\n\nParagraphe"
+        "Grand\n\nPetit\n\nTexte\n\n•  Un\n\n•  Deux\n\nParagraphe"
     );
     let layout = label.layout();
     let mut iter = layout.iter();
+    let mut gaps = Vec::new();
     loop {
         if iter.line_readonly().unwrap().length() == 0 {
             let (top, bottom) = iter.line_yrange();
-            assert_eq!(bottom - top, BLOCK_GAP * gtk::pango::SCALE);
+            gaps.push(bottom - top);
         }
         if !iter.next_line() {
             break;
         }
     }
+    assert_eq!(
+        gaps,
+        [BLOCK_GAP, BLOCK_GAP, BLOCK_GAP, LIST_ITEM_GAP, BLOCK_GAP]
+            .map(|px| px * gtk::pango::SCALE)
+    );
 }
 
 fn verify_reader_menu(label: &gtk::Label) {
