@@ -7,7 +7,7 @@ pub(super) fn attach<W: IsA<gtk::Widget> + Clone>(
     select_all: impl Fn(&W) + Clone + 'static,
 ) {
     let weak = widget.downgrade();
-    let show = move |x: i32, y: i32, pointer: bool| {
+    let show = move |x: i32, y: i32, pointer: bool, event: Option<gdk::Event>| {
         let Some(anchor) = weak.upgrade() else { return };
         let selected = selection(&anchor);
         let menu = gtk::Popover::builder().has_arrow(false).build();
@@ -75,6 +75,9 @@ pub(super) fn attach<W: IsA<gtk::Widget> + Clone>(
             2 * gap + 1,
         )));
         menu.connect_closed(|p| p.unparent());
+        if pointer {
+            guard_pointer_hover(&menu, event);
+        }
         menu.popup();
         if pointer {
             rows.grab_focus();
@@ -87,7 +90,7 @@ pub(super) fn attach<W: IsA<gtk::Widget> + Clone>(
     let pointer = show.clone();
     click.connect_pressed(move |gesture, _, x, y| {
         gesture.set_state(gtk::EventSequenceState::Claimed);
-        pointer(x as i32, y as i32, true);
+        pointer(x as i32, y as i32, true, gesture.current_event());
     });
     widget.add_controller(click);
     let hold = gtk::GestureLongPress::new();
@@ -96,7 +99,7 @@ pub(super) fn attach<W: IsA<gtk::Widget> + Clone>(
     let touch = show.clone();
     hold.connect_pressed(move |gesture, x, y| {
         gesture.set_state(gtk::EventSequenceState::Claimed);
-        touch(x as i32, y as i32, true);
+        touch(x as i32, y as i32, true, gesture.current_event());
     });
     widget.add_controller(hold);
     let keys = gtk::EventControllerKey::new();
@@ -105,13 +108,66 @@ pub(super) fn attach<W: IsA<gtk::Widget> + Clone>(
         if key == gdk::Key::Menu
             || (key == gdk::Key::F10 && mods.contains(gdk::ModifierType::SHIFT_MASK))
         {
-            show(8, 8, false);
+            show(8, 8, false, None);
             glib::Propagation::Stop
         } else {
             glib::Propagation::Proceed
         }
     });
     widget.add_controller(keys);
+}
+
+// Compare physical positions in the same surface space. A popup can flip
+// while mapping, sending enter/motion events without the pointer moving.
+fn surface_point(
+    mut surface: gdk::Surface,
+    mut x: f64,
+    mut y: f64,
+) -> Option<(gdk::Surface, f64, f64)> {
+    while let Ok(popup) = surface.clone().dynamic_cast::<gdk::Popup>() {
+        x += f64::from(popup.position_x());
+        y += f64::from(popup.position_y());
+        surface = popup.parent()?;
+    }
+    Some((surface, x, y))
+}
+
+fn guard_pointer_hover(menu: &gtk::Popover, event: Option<gdk::Event>) {
+    menu.add_css_class("pointer-pending");
+    let origin = event.and_then(|e| {
+        let (x, y) = e.position()?;
+        surface_point(e.surface()?, x, y)
+    });
+    let motion = gtk::EventControllerMotion::new();
+    motion.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let weak = menu.downgrade();
+    // In particular, do NOT arm on enter: Niri can deliver a crossing while
+    // placing the new popup even though the mouse has stayed on the click.
+    motion.connect_motion(move |controller, _, _| {
+        if let Some(e) = controller
+            .current_event()
+            .filter(|e| e.event_type() == gdk::EventType::MotionNotify)
+            && let Some((x, y)) = e.position()
+            && let Some((surface, x, y)) = e.surface().and_then(|s| surface_point(s, x, y))
+            && origin.as_ref().is_none_or(|(s, ox, oy)| {
+                s == &surface && ((x - ox).abs() > 2. || (y - oy).abs() > 2.)
+            })
+            && let Some(p) = weak.upgrade()
+        {
+            p.remove_css_class("pointer-pending");
+        }
+    });
+    menu.add_controller(motion);
+    let keys = gtk::EventControllerKey::new();
+    keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let weak = menu.downgrade();
+    keys.connect_key_pressed(move |_, _, _, _| {
+        if let Some(p) = weak.upgrade() {
+            p.remove_css_class("pointer-pending");
+        }
+        glib::Propagation::Proceed
+    });
+    menu.add_controller(keys);
 }
 
 fn row(rows: &gtk::Box, name: &str) -> gtk::Button {

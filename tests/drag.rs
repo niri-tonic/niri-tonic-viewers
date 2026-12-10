@@ -174,6 +174,73 @@ fn pointer_selection_copies_markdown_across_table_cells() {
                 );
             }
         }
+        let [rx, ry] = pos(&first, 0);
+        input(&[
+            "mousemove",
+            "--window",
+            "%1",
+            &rx,
+            &ry,
+            "mousedown",
+            "3",
+            "sleep",
+            "0.1",
+            "mouseup",
+            "3",
+        ])
+        .await;
+        glib::timeout_future(Duration::from_millis(100)).await;
+        let source_row = find_label(window.upcast_ref(), "View Source").unwrap();
+        let menu = source_row
+            .ancestor(gtk::Popover::static_type())
+            .unwrap()
+            .downcast::<gtk::Popover>()
+            .unwrap();
+        assert!(
+            menu.has_css_class("pointer-pending"),
+            "Menu reacted to a stationary pointer"
+        );
+        let point = source_row
+            .compute_point(&menu, &graphene::Point::new(4., 4.))
+            .unwrap();
+        let surface = menu
+            .surface()
+            .unwrap()
+            .dynamic_cast::<gtk::gdk::Popup>()
+            .unwrap();
+        let (sx, sy) = menu.surface_transform();
+        let (x, y) = (
+            (point.x() as f64 + sx + f64::from(surface.position_x()))
+                .round()
+                .to_string(),
+            (point.y() as f64 + sy + f64::from(surface.position_y()))
+                .round()
+                .to_string(),
+        );
+        // Enter the popup, then move within the row as with a physical mouse.
+        // Wayland can report only a crossing for a single pointer warp.
+        let approach = (x.parse::<i32>().unwrap() + 6).to_string();
+        input(&[
+            "mousemove",
+            "--window",
+            "%1",
+            &approach,
+            &y,
+            "sleep",
+            "0.05",
+            "mousemove",
+            "--window",
+            "%1",
+            &x,
+            &y,
+        ])
+        .await;
+        glib::timeout_future(Duration::from_millis(100)).await;
+        assert!(
+            !menu.has_css_class("pointer-pending"),
+            "Intentional pointer motion did not restore hover"
+        );
+        menu.popdown();
         input(&["key", "ctrl+s", "ctrl+a", "ctrl+c"]).await;
         glib::timeout_future(Duration::from_millis(80)).await;
         assert!(find_label(window.upcast_ref(), "> [!NOTE]").is_some());
