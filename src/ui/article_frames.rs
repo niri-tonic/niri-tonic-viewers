@@ -1,3 +1,4 @@
+use crate::viewers::markdown::CODE_INSET;
 use gtk::{gdk, graphene, pango, prelude::*};
 use std::{collections::HashMap, ops::Range};
 
@@ -5,6 +6,12 @@ use std::{collections::HashMap, ops::Range};
 /// label using its wrapped text layout, rather than splitting it into widgets.
 pub(super) fn page(article: &gtk::Label, blocks: Vec<Range<usize>>) -> gtk::Overlay {
     let page = gtk::Overlay::new();
+    if blocks.first().is_some_and(|b| b.start == 0) {
+        article.set_margin_top(CODE_INSET);
+    }
+    if blocks.last().is_some_and(|b| b.end == article.text().len()) {
+        article.set_margin_bottom(CODE_INSET);
+    }
     page.set_child(Some(article));
     let mut frames = HashMap::new();
     for block in blocks {
@@ -30,9 +37,9 @@ pub(super) fn page(article: &gtk::Label, blocks: Vec<Range<usize>>) -> gtk::Over
         let height = (last.y() + last.height() - top.y() + scale - 1) / scale;
         Some(gdk::Rectangle::new(
             6,
-            y - 6,
+            y - CODE_INSET,
             (page.width() - 12).max(1),
-            height + 12,
+            height + 2 * CODE_INSET,
         ))
     });
     page

@@ -1,6 +1,9 @@
 mod code;
 mod table;
 pub use table::Table;
+/// Logical pixels between the visible edges of adjacent Markdown blocks.
+pub const BLOCK_GAP: i32 = 12;
+pub const CODE_INSET: i32 = 6;
 
 use super::{Document, Preview, Result};
 use gtk::glib::markup_escape_text as esc;
@@ -24,8 +27,43 @@ struct Run {
     plain: String,
     code_blocks: Vec<Range<usize>>,
     tables: Vec<Table>,
+    pending_breaks: u8,
 }
 impl Run {
+    fn separate(&mut self, breaks: u8) {
+        self.pending_breaks = self.pending_breaks.max(breaks);
+    }
+
+    fn flush_separator(&mut self, next_is_code: bool) {
+        let breaks = std::mem::take(&mut self.pending_breaks);
+        if breaks == 0
+            || self.plain.is_empty()
+            || self
+                .tables
+                .last()
+                .is_some_and(|t| t.plain.end == self.plain.len())
+        {
+            return;
+        }
+        let after_code = self
+            .code_blocks
+            .last()
+            .is_some_and(|b| b.end == self.plain.len());
+        if !self.plain.ends_with('\n') {
+            self.text("\n");
+        }
+        if breaks == 2 {
+            let gap = BLOCK_GAP + CODE_INSET * (i32::from(after_code) + i32::from(next_is_code));
+            self.formatted(
+                &format!(
+                    "<span line_height=\"{}\">\n</span>",
+                    gap * gtk::pango::SCALE
+                ),
+                "\n",
+            );
+        }
+    }
+
     fn text(&mut self, s: &str) {
         self.markup.push_str(&esc(s));
         self.plain.push_str(s);
@@ -88,6 +126,12 @@ fn render_events<'a>(
     let mut heading = None;
     let mut quotes = Vec::new();
     while let Some(event) = events.next() {
+        if matches!(event, Event::Start(Tag::Table(_))) {
+            // The GTK box supplies the same gap around native tables.
+            out.pending_breaks = 0;
+        } else if !matches!(event, Event::End(_)) {
+            out.flush_separator(matches!(event, Event::Start(Tag::CodeBlock(_))));
+        }
         match event {
             Event::Text(s) | Event::Html(s) | Event::InlineHtml(s) => out.text(&s),
             Event::Code(s) | Event::InlineMath(s) => out.formatted(
@@ -101,7 +145,7 @@ fn render_events<'a>(
                 out.markup.push_str("<tt>");
                 out.text(&s);
                 out.markup.push_str("</tt>");
-                out.text("\n\n");
+                out.separate(2);
             }
             Event::FootnoteReference(id) => {
                 let text = format!("[{id}]");
@@ -113,7 +157,7 @@ fn render_events<'a>(
             }
             Event::SoftBreak => out.text(" "),
             Event::HardBreak => out.text("\n"),
-            Event::Rule => out.text("────────────\n\n"),
+            Event::Rule => { out.text("────────────"); out.separate(2); }
             Event::TaskListMarker(done) => out.text(if done { "☑ " } else { "☐ " }),
             Event::Start(tag) => match tag {
                 Tag::CodeBlock(kind) => {
@@ -133,9 +177,9 @@ fn render_events<'a>(
                     let body = source.strip_suffix('\n').unwrap_or(&source);
                     out.code_blocks.push(start..start + body.len());
                     out.markup.push_str("<tt>");
-                    out.formatted(&code::highlight(&source, lang), &source);
+                    out.formatted(&code::highlight(body, lang), body);
                     out.markup.push_str("</tt>");
-                    out.text("\n");
+                    out.separate(2);
                 }
                 Tag::Table(alignments) => {
                     // Each prose section around a widget must be valid GTK markup.
@@ -236,7 +280,7 @@ fn render_events<'a>(
                 Tag::Paragraph | Tag::HtmlBlock | Tag::DefinitionList | Tag::TableHead | Tag::TableRow | Tag::TableCell => {}
             },
             Event::End(tag) => match tag {
-                TagEnd::Paragraph | TagEnd::DefinitionList | TagEnd::HtmlBlock => out.text("\n\n"),
+                TagEnd::Paragraph | TagEnd::DefinitionList | TagEnd::HtmlBlock => out.separate(2),
                 TagEnd::Heading(_) => {
                     if let Some((id, start)) = heading.take() {
                         let name = id.map(|s| s.into_string()).unwrap_or_else(|| {
@@ -257,7 +301,7 @@ fn render_events<'a>(
                         anchors.insert(key, start);
                     }
                     out.markup.push_str("</span>");
-                    out.text("\n\n");
+                    out.separate(2);
                 }
                 TagEnd::Strong => out.markup.push_str("</b>"),
                 TagEnd::Emphasis => out.markup.push_str("</i>"),
@@ -277,20 +321,18 @@ fn render_events<'a>(
                 TagEnd::BlockQuote(_) => {
                     quotes.pop();
                     out.markup.push_str("</span>");
-                    out.text("\n");
+                    out.separate(2);
                 }
                 TagEnd::List(_) => {
                     lists.pop();
-                    out.text("\n");
+                    out.separate(if lists.is_empty() { 2 } else { 1 });
                 }
                 TagEnd::Item | TagEnd::FootnoteDefinition | TagEnd::DefinitionListDefinition => {
-                    if !out.plain.ends_with('\n') {
-                        out.text("\n");
-                    }
+                    out.separate(1);
                 }
                 TagEnd::DefinitionListTitle => {
                     out.markup.push_str("</b>");
-                    out.text("\n");
+                    out.separate(1);
                 }
                 TagEnd::MetadataBlock(kind) => {
                     out.text(match kind {
@@ -298,7 +340,7 @@ fn render_events<'a>(
                         MetadataBlockKind::PlusesStyle => "+++",
                     });
                     out.markup.push_str("</span>");
-                    out.text("\n\n");
+                    out.separate(2);
                 }
                 TagEnd::Table | TagEnd::TableHead | TagEnd::TableCell | TagEnd::TableRow | TagEnd::CodeBlock => {}
             },

@@ -4,7 +4,7 @@ window { background: @background@; color: @text@; }
 .category { color: @accent@; font-size: 0.85em; font-weight: 700; }
 .path { font-family: monospace; }
 .muted { color: @muted@; }
-.article { padding: 20px; font-size: 1.08em; }
+.article { padding: 0 20px; font-size: 1.08em; }
 .markdown-code-frame { background-color: @background@; border: 1px solid @border@; border-radius: @radius@px; }
 .markdown-table-row { background-color: @background@; border: 1px solid @border@; border-top-width: 0; }
 .markdown-table-row.alternate { background-color: @surface@; }

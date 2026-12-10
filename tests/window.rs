@@ -19,6 +19,7 @@ fn widgets(root: gtk::Widget) -> Vec<gtk::Widget> {
 #[ignore = "requires a graphical GTK display"]
 fn windows_show_preview_and_file_details() {
     gtk::init().unwrap();
+    verify_markdown_block_spacing();
     let style = gtk::CssProvider::new();
     style.load_from_string(
         &niri_tonic_viewer::theme::Theme::load("nord")
@@ -171,6 +172,28 @@ fn windows_show_preview_and_file_details() {
             std::thread::sleep(Duration::from_millis(5));
         }
         win.close();
+    }
+}
+
+fn verify_markdown_block_spacing() {
+    use niri_tonic_viewer::viewers::markdown::{BLOCK_GAP, render};
+    let doc = render("# Grand\n\n###### Petit\n\n> Citation\n\n- Un\n- Deux\n\nParagraphe");
+    let label = gtk::Label::new(None);
+    label.set_markup(&doc.markup);
+    assert_eq!(
+        label.text(),
+        "Grand\n\nPetit\n\n│  Citation\n\n•  Un\n•  Deux\n\nParagraphe"
+    );
+    let layout = label.layout();
+    let mut iter = layout.iter();
+    loop {
+        if iter.line_readonly().unwrap().length() == 0 {
+            let (top, bottom) = iter.line_yrange();
+            assert_eq!(bottom - top, BLOCK_GAP * gtk::pango::SCALE);
+        }
+        if !iter.next_line() {
+            break;
+        }
     }
 }
 

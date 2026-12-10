@@ -1,11 +1,13 @@
 use super::{Panes, article_frames, label, scroll};
-use crate::viewers::markdown::{Article, Table};
+use crate::viewers::markdown::{Article, BLOCK_GAP, Table};
 use gtk::{gio, glib, graphene, prelude::*};
 use pulldown_cmark::Alignment;
 use std::{collections::HashMap, ops::Range, rc::Rc};
 
 pub(super) fn page(doc: Article, file: &gio::File, ui: &Rc<Panes>) -> gtk::Widget {
-    let page = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    let page = gtk::Box::new(gtk::Orientation::Vertical, BLOCK_GAP);
+    page.set_margin_top(BLOCK_GAP);
+    page.set_margin_bottom(BLOCK_GAP);
     page.set_valign(gtk::Align::Start);
     let pane = scroll(&page);
     let mut labels = Vec::new();
