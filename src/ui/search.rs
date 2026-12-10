@@ -1,11 +1,17 @@
 use gtk::{gdk, gio, glib, graphene, pango, prelude::*};
-use std::{cell::RefCell, ops::Range, rc::Rc};
+use std::{borrow::Cow, cell::RefCell, ops::Range, rc::Rc};
+
+/// One searchable section of a document (a rendered label or a PDF page).
+pub(super) trait Target {
+    fn content(&self) -> Cow<'_, str>;
+    fn mark(&self, range: Option<Range<usize>>);
+}
 
 /// One action and at most one transient find window per viewer window.
 pub(super) struct Search {
     action: gio::SimpleAction,
     dialog: glib::WeakRef<gtk::Window>,
-    labels: RefCell<Vec<gtk::Label>>,
+    targets: RefCell<Vec<Rc<dyn Target>>>,
     query: RefCell<String>,
     matches: Rc<RefCell<Matches>>,
 }
@@ -18,7 +24,7 @@ impl Search {
         let search = Rc::new(Self {
             action,
             dialog: Default::default(),
-            labels: Default::default(),
+            targets: Default::default(),
             query: Default::default(),
             matches: Rc::new(RefCell::new(Matches {
                 empty_query: true,
@@ -56,10 +62,18 @@ impl Search {
     }
 
     pub fn set_document(&self, labels: &[gtk::Label]) {
+        self.set_targets(
+            labels
+                .iter()
+                .map(|l| Rc::new(l.clone()) as Rc<dyn Target>)
+                .collect(),
+        );
+    }
+    pub fn set_targets(&self, targets: Vec<Rc<dyn Target>>) {
         if let Some(dialog) = self.dialog.upgrade() {
             dialog.close();
         }
-        self.labels.replace(labels.to_vec());
+        self.targets.replace(targets);
         self.clear_highlight();
         self.query.borrow_mut().clear();
         *self.matches.borrow_mut() = Matches {
@@ -164,7 +178,7 @@ impl Search {
             move |e| {
                 if let Some(s) = search.upgrade() {
                     s.query.replace(e.text().into());
-                    matches.borrow_mut().query(&s.labels.borrow(), &e.text());
+                    matches.borrow_mut().query(&s.targets.borrow(), &e.text());
                     update();
                 }
             }
@@ -244,13 +258,13 @@ impl Search {
 
 #[derive(Default)]
 struct Matches {
-    hits: Vec<(gtk::Label, Range<usize>)>,
+    hits: Vec<(Rc<dyn Target>, Range<usize>)>,
     current: usize,
     empty_query: bool,
-    previous_paint: Option<gtk::Label>,
+    previous_paint: Option<Rc<dyn Target>>,
 }
 impl Matches {
-    fn query(&mut self, labels: &[gtk::Label], query: &str) {
+    fn query(&mut self, targets: &[Rc<dyn Target>], query: &str) {
         self.unhighlight();
         self.hits.clear();
         self.current = 0;
@@ -262,10 +276,13 @@ impl Matches {
             .case_insensitive(true)
             .build()
         {
-            for label in labels {
-                let text = label.text();
-                self.hits
-                    .extend(pattern.find_iter(&text).map(|m| (label.clone(), m.range())));
+            for target in targets {
+                let text = target.content();
+                self.hits.extend(
+                    pattern
+                        .find_iter(&text)
+                        .map(|m| (target.clone(), m.range())),
+                );
             }
         }
         self.highlight();
@@ -289,17 +306,30 @@ impl Matches {
         self.highlight();
     }
     fn unhighlight(&mut self) {
-        if let Some(label) = self.previous_paint.take() {
-            super::article_frames::highlight(&label, "markdown-match", None);
+        if let Some(target) = self.previous_paint.take() {
+            target.mark(None);
         }
     }
     fn highlight(&mut self) {
         self.unhighlight();
-        let Some((label, range)) = self.hits.get(self.current) else {
+        let Some((target, range)) = self.hits.get(self.current) else {
             return;
         };
-        self.previous_paint = Some(label.clone());
-        super::article_frames::highlight(label, "markdown-match", Some(range.clone()));
+        self.previous_paint = Some(target.clone());
+        target.mark(Some(range.clone()));
+    }
+}
+
+impl Target for gtk::Label {
+    fn content(&self) -> Cow<'_, str> {
+        Cow::Owned(self.text().to_string())
+    }
+    fn mark(&self, range: Option<Range<usize>>) {
+        let label = self;
+        super::article_frames::highlight(label, "markdown-match", range.clone());
+        let Some(range) = range else {
+            return;
+        };
         let rect = label.layout().index_to_pos(range.start as i32);
         let (x, y) = label.layout_offsets();
         let point = graphene::Point::new(
