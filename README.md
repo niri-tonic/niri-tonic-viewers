@@ -17,9 +17,9 @@ Sous Fedora, installer Rust ≥ 1.92, Cargo, `gcc`, `gtk4-devel` (GTK ≥ 4.12),
 ```sh
 cargo run --locked -- README.md
 cargo run --locked -- tests/fixtures/pages.pdf
-make check
-make install
 ```
+
+Avec [Task](https://taskfile.dev/) v3, `task check` lance les vérifications et `task build` compile en mode release. `task install` compile puis installe sous `~/.local` ; `task uninstall` retire les fichiers installés. Pour installer dans un répertoire de préparation, utiliser par exemple `DESTDIR="$PWD/stage" PREFIX=/usr task install`.
 
 Le test graphique facultatif s’exécute dans une session GTK avec `cargo test --locked --test window -- --ignored`. Il vérifie l’ouverture des trois formats, l’inspecteur et les proportions réelles des panneaux.
 

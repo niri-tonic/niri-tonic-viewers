@@ -1,0 +1,41 @@
+version: '3'
+
+env:
+  CARGO_BIN: '{{default "cargo" .CARGO}}'
+  INSTALL_ROOT: '{{default "" .DESTDIR}}{{default (joinPath .HOME ".local") .PREFIX}}'
+  APP_ID: io.github.tdesaules.NiriTonicViewer
+
+tasks:
+  build:
+    desc: Compiler le binaire en mode release
+    cmds:
+      - '"$CARGO_BIN" build --release --locked'
+
+  check:
+    desc: Vérifier le formatage, les lints, les tests et le fichier desktop
+    cmds:
+      - '"$CARGO_BIN" fmt --all -- --check'
+      - '"$CARGO_BIN" clippy --all-targets --locked -- -D warnings'
+      - '"$CARGO_BIN" test --locked'
+      - desktop-file-validate "data/$APP_ID.desktop"
+
+  install:
+    desc: Installer le binaire et son intégration au bureau
+    deps: [build]
+    cmds:
+      - install -Dm755 target/release/niri-tonic-viewer "$INSTALL_ROOT/bin/niri-tonic-viewer"
+      - install -Dm644 "data/$APP_ID.desktop" "$INSTALL_ROOT/share/applications/$APP_ID.desktop"
+      - install -Dm644 "data/$APP_ID.svg" "$INSTALL_ROOT/share/icons/hicolor/scalable/apps/$APP_ID.svg"
+      - task: desktop-database
+
+  uninstall:
+    desc: Désinstaller le binaire et son intégration au bureau
+    cmds:
+      - rm -f "$INSTALL_ROOT/bin/niri-tonic-viewer" "$INSTALL_ROOT/share/applications/$APP_ID.desktop" "$INSTALL_ROOT/share/icons/hicolor/scalable/apps/$APP_ID.svg"
+      - task: desktop-database
+
+  desktop-database:
+    internal: true
+    cmds:
+      - cmd: update-desktop-database "$INSTALL_ROOT/share/applications"
+        ignore_error: true
