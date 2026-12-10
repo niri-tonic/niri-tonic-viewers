@@ -149,6 +149,24 @@ fn windows_show_preview_and_file_details() {
                             assert_eq!(text.xalign(), 0.);
                             assert_eq!(text.justify(), gtk::Justification::Left);
                             assert!(text.label().contains("<b>du gras</b>"));
+                            let list = children
+                                .iter()
+                                .filter_map(|w| w.downcast_ref::<gtk::Label>())
+                                .find(|l| l.text().contains("☑"))
+                                .unwrap();
+                            assert!(list.text().starts_with('☑'), "Blank line before list");
+                            let quote_box = quote.compute_bounds(area).unwrap();
+                            let list_top = list
+                                .compute_point(
+                                    area,
+                                    &gtk::graphene::Point::new(0., list.layout_offsets().1 as f32),
+                                )
+                                .unwrap()
+                                .y();
+                            assert_eq!(
+                                (list_top - quote_box.y() - quote_box.height()).round() as i32,
+                                niri_tonic_viewer::viewers::markdown::BLOCK_GAP
+                            );
                             let bottom = rows.last().unwrap().compute_bounds(area).unwrap();
                             let y = notes
                                 .compute_point(

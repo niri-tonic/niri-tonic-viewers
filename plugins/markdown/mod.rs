@@ -174,6 +174,9 @@ fn render_events<'a>(
             // The GTK box supplies the same gap around native tables.
             out.pending_breaks = 0;
         } else if !matches!(event, Event::End(_)) {
+            if matches!(event, Event::Start(Tag::List(_))) {
+                out.separate(1);
+            }
             out.flush_separator(matches!(event, Event::Start(Tag::CodeBlock(_))));
         }
         if !matches!(event, Event::Start(Tag::Paragraph))
@@ -323,12 +326,7 @@ fn render_events<'a>(
                         out.text("\n");
                     }
                 }
-                Tag::List(n) => {
-                    if !out.plain.is_empty() && !out.plain.ends_with('\n') {
-                        out.text("\n");
-                    }
-                    lists.push(n);
-                }
+                Tag::List(n) => lists.push(n),
                 Tag::Item => {
                     out.text(&"    ".repeat(lists.len().saturating_sub(1)));
                     if let Some(Some(n)) = lists.last_mut() {
