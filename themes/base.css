@@ -49,6 +49,7 @@ tooltip label { color: @text@; text-shadow: none; }
 .dialog-window, .dialog-body { background: @raised@; color: @text@; }
 .dialog-body { padding: @spacing@px; }
 .dialog-window entry, .dialog-window button { background: @surface@; color: @text@; border: none; border-radius: 8px; padding: 6px 10px; }
+.dialog-window entry:focus-within, .dialog-window entry:focus-visible, .dialog-window entry text { border: none; outline: none; box-shadow: none; }
 .dialog-window entry selection { background: @border@; color: @text@; }
 .dialog-window button:hover { background: @background@; }
 .dialog-window .close-control:hover { background: @danger@; }
