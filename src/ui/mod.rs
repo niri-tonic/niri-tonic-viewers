@@ -148,7 +148,7 @@ fn picture(texture: &gdk::Texture) -> gtk::Picture {
 fn preview(content: Preview, file: &gio::File, ui: &Rc<Panes>) -> gtk::Widget {
     match content {
         Preview::Image(image) => picture(&image).upcast(),
-        Preview::Markup(document) => markdown::page(document, file, ui),
+        Preview::Markup(document) => markdown::page(*document, file, ui),
         Preview::Pages { first, count, load } => {
             let pane = gtk::Box::new(gtk::Orientation::Vertical, 8);
             let pic = picture(&first);

@@ -19,7 +19,7 @@ pub type Result<T> = std::result::Result<T, String>;
 pub type PageLoader = Arc<dyn Fn(u32) -> Result<gdk::Texture> + Send + Sync>;
 pub enum Preview {
     Image(gdk::Texture),
-    Markup(markdown::Article),
+    Markup(Box<markdown::Article>),
     Pages {
         first: gdk::Texture,
         count: u32,
@@ -114,7 +114,7 @@ fn external_open(executable: &PathBuf, path: &Path) -> Result<Document> {
         let response: Response = serde_json::from_slice(&data)
             .map_err(|e| format!("Expected a PNG or a Markdown JSON response: {e}"))?;
         return Ok(Document {
-            preview: Preview::Markup(markdown::render(&response.markdown)),
+            preview: Preview::Markup(Box::new(markdown::render(&response.markdown))),
             details: response.details,
         });
     }

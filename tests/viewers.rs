@@ -92,6 +92,50 @@ fn inline_badges_follow_rendered_utf8_text_in_prose_and_cells() {
 }
 
 #[test]
+fn rendered_selections_resolve_to_original_markdown_offsets() {
+    let input = "\u{feff}# Répété\r\n\r\n**été** ou [été](https://example.org)\r\n\r\n| Avant | Après |\r\n| --- | --- |\r\n| `été` | 東京 |\r\n\r\nFin.";
+    let doc = markdown::render(input);
+    assert_eq!(doc.source, input);
+    // Positions refer to rendered text, not markup tags or the first similarly named occurrence.
+    let plain = doc
+        .markup
+        .replace(
+            "<a href=\"https://example.org\" title=\"https://example.org\">",
+            "",
+        )
+        .replace("</a>", "");
+    let (_, shown, _) = pango::parse_markup(&plain, '\0').unwrap();
+    for (n, expected) in ["**été**", "[été](https://example.org)", "`été`"]
+        .iter()
+        .enumerate()
+    {
+        let pos = shown
+            .match_indices("été")
+            .filter(|(i, _)| *i > shown.find("Répété").unwrap() + "Répété".len())
+            .nth(n)
+            .unwrap()
+            .0;
+        assert_eq!(
+            &doc.source[doc.source_map.slice(pos..pos + "été".len()).unwrap()],
+            *expected
+        );
+        assert_eq!(
+            &doc.source[doc
+                .source_map
+                .slice(pos + "é".len()..pos + "ét".len())
+                .unwrap()],
+            "t"
+        );
+    }
+    let start = shown.find("Avant").unwrap() + 1;
+    let end = shown.find("Fin.").unwrap() + 2;
+    assert_eq!(
+        &doc.source[doc.source_map.slice(start..end).unwrap()],
+        "vant | Après |\r\n| --- | --- |\r\n| `été` | 東京 |\r\n\r\nFi"
+    );
+}
+
+#[test]
 fn markdown_extensions_preserve_links_and_anchor_destinations() {
     let doc = markdown::render(include_str!("../docs/markdown.md"));
     for id in ["code", "notes", "tableau", "fn-nord"] {

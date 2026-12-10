@@ -1,4 +1,6 @@
 mod code;
+mod source;
+pub use source::SourceMap;
 mod table;
 pub use table::Table;
 /// Logical pixels between the visible edges of adjacent Markdown blocks.
@@ -16,6 +18,8 @@ use std::{collections::HashMap, ops::Range, path::Path};
 use unicode_segmentation::UnicodeSegmentation;
 
 pub struct Article {
+    pub source: String,
+    pub source_map: SourceMap,
     pub markup: String,
     /// UTF-8 byte positions, as used by the GTK label's Pango layout.
     pub anchors: HashMap<String, usize>,
@@ -47,6 +51,7 @@ pub struct LinkHint {
 
 #[derive(Default)]
 struct Run {
+    source_map: SourceMap,
     markup: String,
     plain: String,
     code_blocks: Vec<Range<usize>>,
@@ -140,8 +145,8 @@ pub fn open(path: &Path) -> Result<Document> {
     Ok(from_text(&text))
 }
 
-fn from_text(text: &str) -> Document {
-    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+fn from_text(source: &str) -> Document {
+    let text = source.strip_prefix('\u{feff}').unwrap_or(source);
     Document {
         details: vec![
             ("Encoding".into(), "UTF-8".into()),
@@ -159,7 +164,7 @@ fn from_text(text: &str) -> Document {
                 ),
             ),
         ],
-        preview: Preview::Markup(render(text)),
+        preview: Preview::Markup(Box::new(render(source))),
     }
 }
 
@@ -167,8 +172,15 @@ pub fn render(text: &str) -> Article {
     // OLD_FOOTNOTES includes the modern FOOTNOTES bit; remove only the legacy bit.
     let options = Options::all() - (Options::ENABLE_OLD_FOOTNOTES - Options::ENABLE_FOOTNOTES);
     let mut anchors = HashMap::new();
-    let run = render_events(&mut Parser::new_ext(text, options), &mut anchors);
+    let body = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let offset = text.len() - body.len();
+    let mut events = Parser::new_ext(body, options)
+        .into_offset_iter()
+        .map(|(e, r)| (e, r.start + offset..r.end + offset));
+    let run = render_events(&mut events, &mut anchors, text);
     Article {
+        source: text.to_owned(),
+        source_map: run.source_map,
         markup: run.markup,
         anchors,
         code_blocks: run.code_blocks,
@@ -180,8 +192,9 @@ pub fn render(text: &str) -> Article {
 }
 
 fn render_events<'a>(
-    events: &mut dyn Iterator<Item = Event<'a>>,
+    events: &mut dyn Iterator<Item = (Event<'a>, Range<usize>)>,
     anchors: &mut HashMap<String, usize>,
+    original: &str,
 ) -> Run {
     let mut out = Run::default();
     let mut lists = Vec::new();
@@ -190,7 +203,8 @@ fn render_events<'a>(
     let mut links = Vec::new();
     let mut heading = None;
     let mut quotes = Vec::new();
-    while let Some(event) = events.next() {
+    let mut nodes = Vec::new();
+    while let Some((event, src)) = events.next() {
         if matches!(
             event,
             Event::Rule | Event::Start(Tag::Table(_) | Tag::BlockQuote(_))
@@ -208,10 +222,24 @@ fn render_events<'a>(
         }
         previous_item_ended = matches!(event, Event::End(TagEnd::Item));
         if !matches!(event, Event::Start(Tag::Paragraph))
-            && let Some(bullet) = pending_bullet.take()
+            && let Some((bullet, marker_range)) = pending_bullet.take()
             && !matches!(event, Event::TaskListMarker(_))
         {
+            out.source_map
+                .leaf(out.plain.len(), bullet, original, marker_range);
             out.marker(bullet, "#88c0d0");
+        }
+        let before = out.plain.len();
+        let leaf = !matches!(event, Event::Start(_) | Event::End(_));
+        if matches!(event, Event::Start(_))
+            && !matches!(event, Event::Start(Tag::CodeBlock(_) | Tag::Table(_)))
+        {
+            nodes.push(before);
+        }
+        if matches!(event, Event::End(_))
+            && let Some(start) = nodes.pop()
+        {
+            out.source_map.node(start..before, src.clone());
         }
         match event {
             Event::Text(s) | Event::Html(s) | Event::InlineHtml(s) => out.text(&s),
@@ -257,9 +285,14 @@ fn render_events<'a>(
             Event::Start(tag) => match tag {
                 Tag::CodeBlock(kind) => {
                     let mut source = String::new();
-                    for e in &mut *events {
+                    let mut lines = Vec::new();
+                    for (e, range) in &mut *events {
                         match e {
-                            Event::Text(s) => source.push_str(&s),
+                            Event::Text(s) => {
+                                let start = source.len();
+                                source.push_str(&s);
+                                lines.push((start..source.len(), range));
+                            }
                             Event::End(TagEnd::CodeBlock) => break,
                             _ => {}
                         }
@@ -270,10 +303,21 @@ fn render_events<'a>(
                     };
                     let start = out.plain.len();
                     let body = source.strip_suffix('\n').unwrap_or(&source);
+                    for (line, range) in lines {
+                        if line.start < body.len() {
+                            out.source_map.leaf(
+                                before + line.start,
+                                &body[line.start..line.end.min(body.len())],
+                                original,
+                                range,
+                            );
+                        }
+                    }
                     out.code_blocks.push(start..start + body.len());
                     out.markup
                         .push_str(&format!("<span font_family=\"{CODE_FONT}\" size=\"96%\">"));
                     out.formatted(&code::highlight(body, lang), body);
+                    out.source_map.node(before..out.plain.len(), src.clone());
                     out.markup.push_str("</span>");
                     out.separate(2);
                 }
@@ -282,7 +326,9 @@ fn render_events<'a>(
                     for _ in &quotes {
                         out.markup.push_str("</span>");
                     }
-                    table::render(&mut out, alignments, events);
+                    table::render(&mut out, alignments, events, original);
+                    out.source_map
+                        .node(before..out.plain.trim_end_matches('\n').len(), src.clone());
                     for color in &quotes {
                         out.markup
                             .push_str(&format!("<span foreground=\"{color}\">"));
@@ -358,12 +404,19 @@ fn render_events<'a>(
                 }
                 Tag::List(n) => lists.push(n),
                 Tag::Item => {
+                    let item = &original[src.clone()];
+                    let prefix = item.find(char::is_whitespace).unwrap_or(item.len());
+                    let marker_range = src.start..src.start + prefix;
                     out.text(&"    ".repeat(lists.len().saturating_sub(1)));
                     if let Some(Some(n)) = lists.last_mut() {
-                        out.marker(&format!("{n}.  "), "#81a1c1");
+                        let marker = format!("{n}.  ");
+                        out.source_map
+                            .leaf(out.plain.len(), &marker, original, marker_range);
+                        out.marker(&marker, "#81a1c1");
                         *n = n.saturating_add(1);
                     } else {
-                        pending_bullet = Some(["•  ", "◦  ", "▪  "][(lists.len() - 1) % 3]);
+                        pending_bullet =
+                            Some((["•  ", "◦  ", "▪  "][(lists.len() - 1) % 3], marker_range));
                     }
                 }
                 Tag::FootnoteDefinition(id) => {
@@ -462,6 +515,10 @@ fn render_events<'a>(
                 | TagEnd::TableRow
                 | TagEnd::CodeBlock => {}
             },
+        }
+        if leaf {
+            out.source_map
+                .leaf(before, &out.plain[before..], original, src);
         }
     }
     out
