@@ -123,6 +123,24 @@ fn windows_show_preview_and_file_details() {
                                 .filter(|w| w.has_css_class("markdown-table-row"))
                                 .collect();
                             assert_eq!(rows.len(), 5);
+                            let notes = children
+                                .iter()
+                                .filter_map(|w| w.downcast_ref::<gtk::Label>())
+                                .find(|l| l.text().starts_with("Notes\n"))
+                                .unwrap();
+                            let bottom = rows.last().unwrap().compute_bounds(area).unwrap();
+                            let y = notes
+                                .compute_point(
+                                    area,
+                                    &gtk::graphene::Point::new(0., notes.layout_offsets().1 as f32),
+                                )
+                                .unwrap()
+                                .y();
+                            assert_eq!(
+                                (y - bottom.y() - bottom.height()).round() as i32,
+                                niri_tonic_viewer::viewers::markdown::BLOCK_GAP,
+                                "Gap between the table and Notes"
+                            );
                             assert!(
                                 rows[0].has_css_class("header") && rows[4].has_css_class("last")
                             );

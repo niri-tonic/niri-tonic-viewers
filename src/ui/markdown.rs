@@ -96,7 +96,7 @@ pub(super) fn page(doc: Article, file: &gio::File, ui: &Rc<Panes>) -> gtk::Widge
     pane.upcast()
 }
 
-fn grid(table: &Table, markup: &str, labels: &mut Vec<gtk::Label>) -> gtk::ScrolledWindow {
+fn grid(table: &Table, markup: &str, labels: &mut Vec<gtk::Label>) -> gtk::Box {
     let grid = gtk::Grid::builder()
         .column_homogeneous(true)
         .hexpand(true)
@@ -147,12 +147,5 @@ fn grid(table: &Table, markup: &str, labels: &mut Vec<gtk::Label>) -> gtk::Scrol
         }
     }
     // Very wide tables scroll locally, without widening the preview or inspector.
-    gtk::ScrolledWindow::builder()
-        .child(&grid)
-        .hscrollbar_policy(gtk::PolicyType::Automatic)
-        .vscrollbar_policy(gtk::PolicyType::Never)
-        .propagate_natural_height(true)
-        .margin_start(6)
-        .margin_end(6)
-        .build()
+    super::table_layout::wrap(&grid)
 }

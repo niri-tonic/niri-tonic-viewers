@@ -1,6 +1,7 @@
 use crate::viewers::{Details, Preview, Registry};
 mod article_frames;
 mod markdown;
+mod table_layout;
 use gtk::{gdk, gio, glib, prelude::*};
 use std::{cell::Cell, os::unix::fs::MetadataExt, path::Path, rc::Rc};
 
