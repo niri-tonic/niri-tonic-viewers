@@ -63,7 +63,12 @@ impl Search {
         let close = gtk::Button::from_icon_name("window-close-symbolic");
         close.add_css_class("close-control");
         close.set_tooltip_text(Some("Close search"));
-        header.append(&title);
+        let handle = gtk::WindowHandle::builder()
+            .child(&title)
+            .hexpand(true)
+            .build();
+        handle.set_cursor_from_name(Some("grab"));
+        header.append(&handle);
         header.append(&close);
         body.append(&header);
         let entry = gtk::Entry::builder()

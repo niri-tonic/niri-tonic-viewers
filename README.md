@@ -32,6 +32,7 @@ Le test graphique facultatif s’exécute dans une session GTK avec `cargo test 
 Sans argument, ouvrir un fichier avec **Ctrl+O**. **Ctrl+W** ou **Échap** ferme la fenêtre. Plusieurs chemins en argument ouvrent plusieurs fenêtres. Après installation, la visionneuse est disponible dans « Ouvrir avec » pour les trois types MIME. Pour la choisir explicitement dans `niri-tonic-files`, ajouter par exemple `pdf: ["niri-tonic-viewer"]` sous `associations.extensions` dans sa configuration et placer le binaire dans le `PATH`.
 
 Dans un Markdown, **Find** (clic droit) ou **Ctrl+F** ouvre la recherche dans le texte affiché, tableaux et blocs de code compris. **Next** / **Previous** ou **Entrée** / **Maj+Entrée** parcourent les occurrences. **Ctrl+F**, **Échap** ou **×** ferme la recherche.
+Pour déplacer la popup, faire glisser son titre **Find in document** avec le bouton gauche de la souris.
 
 ## Configuration et extensions
 
