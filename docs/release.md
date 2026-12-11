@@ -5,20 +5,13 @@ package is versioned by Cargo; the prepared candidate uses the planned release
 version for `--version`. Exact tested archive hashes are bound to an annotated
 release tag. A tag run never recompiles its candidates.
 
-## Activate CI
+## GitHub Actions
 
-First qualify and release the new Docker actions in `tdesaules/github-actions`
-on both hosted architectures. Fetch that catalog tag locally. The one-time
-activation command checks the public tag and all action metadata before writing
-`.github/workflows/{main,release,maintenance}.yml`:
+The three active workflows live in `.github/workflows/`. `main.yml` qualifies
+branch pushes, `release.yml` prepares and publishes binary releases, and
+`maintenance.yml` checks dependencies, links and published archives.
 
-```sh
-python3 .github/scripts/activate-ci.py /path/to/tdesaules/github-actions "$CATALOG_TAG"
-```
-
-Review and commit the generated files. Templates under `.github/workflow-templates/`
-are the source of the workflow definitions. Runners do not need Task or Python
-for orchestration. Install the shared GitHub App on this repository and configure
+Install the shared GitHub App on this repository and configure
 `BOT_APP_ID` (variable) and `BOT_APP_PRIVATE_KEY` (secret). Its installation
 needs contents write for the atomic metadata/tag push, and the repository and
 pull request permissions required by Renovate. Allow the preparation push on

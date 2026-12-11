@@ -58,5 +58,5 @@ Voir [Ajouter un lecteur](docs/extensions.md) pour brancher un exécutable sans 
 
 ## Releases
 
-See [Binary releases](docs/release.md) for CI activation, native archive
+See [Binary releases](docs/release.md) for GitHub Actions, native archive
 qualification and publication.

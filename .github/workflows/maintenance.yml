@@ -19,7 +19,7 @@ jobs:
           persist-credentials: false
       - name: Validate independent maintenance routing
         id: route
-        uses: tdesaules/github-actions/check/test-maintenance-event@CATALOG_RELEASE_SHA
+        uses: tdesaules/github-actions/check/test-maintenance-event@676d6f6308678ec465bf011eaadc82afc6b989ac
       - name: Create shared bot App token for Renovate
         if: ${{ !cancelled() && steps.route.outcome == 'success' }}
         id: bot-token
@@ -31,7 +31,7 @@ jobs:
           repositories: ${{ github.event.repository.name }}
       - name: Update dependencies using the shared bot App
         if: ${{ !cancelled() && steps.route.outcome == 'success' && steps.bot-token.outcome == 'success' }}
-        uses: tdesaules/github-actions/maintenance/update-dependencies@CATALOG_RELEASE_SHA
+        uses: tdesaules/github-actions/maintenance/update-dependencies@676d6f6308678ec465bf011eaadc82afc6b989ac
         with:
           repository: ${{ github.repository }}
           token: ${{ steps.bot-token.outputs.token }}
@@ -39,20 +39,20 @@ jobs:
       - name: Enumerate documentation links
         if: ${{ !cancelled() && steps.route.outcome == 'success' }}
         id: files
-        uses: tdesaules/github-actions/workflow/get-changed-files@CATALOG_RELEASE_SHA
+        uses: tdesaules/github-actions/workflow/get-changed-files@676d6f6308678ec465bf011eaadc82afc6b989ac
         with:
           full: 'true'
           after: ${{ github.sha }}
       - name: Check documentation links
         if: ${{ !cancelled() && steps.files.outcome == 'success' && steps.files.outputs.lychee-changed == 'true' }}
-        uses: tdesaules/github-actions/lint/lychee@CATALOG_RELEASE_SHA
+        uses: tdesaules/github-actions/lint/lychee@676d6f6308678ec465bf011eaadc82afc6b989ac
         with:
           files: ${{ steps.files.outputs.lychee-files }}
           config: lychee.toml
       - name: Retrieve verified archives from the latest public release
         if: ${{ !cancelled() && steps.route.outcome == 'success' }}
         id: published
-        uses: tdesaules/github-actions/workflow/read-published-binary-release@CATALOG_RELEASE_SHA
+        uses: tdesaules/github-actions/workflow/read-published-binary-release@676d6f6308678ec465bf011eaadc82afc6b989ac
         with:
           token: ${{ github.token }}
       - name: Generate advisory amd64 release SBOM
@@ -60,7 +60,7 @@ jobs:
         id: sbom-amd64
         continue-on-error: true
         timeout-minutes: 10
-        uses: tdesaules/github-actions/security/new-sbom@CATALOG_RELEASE_SHA
+        uses: tdesaules/github-actions/security/new-sbom@676d6f6308678ec465bf011eaadc82afc6b989ac
         with:
           source: dir:.build/published/amd64
           format: spdx-json
@@ -70,7 +70,7 @@ jobs:
         id: scan-amd64
         continue-on-error: true
         timeout-minutes: 15
-        uses: tdesaules/github-actions/security/test-vulnerabilities@CATALOG_RELEASE_SHA
+        uses: tdesaules/github-actions/security/test-vulnerabilities@676d6f6308678ec465bf011eaadc82afc6b989ac
         with:
           sbom: .build/security/amd64/sbom.spdx.json
           fail-on: none
@@ -78,7 +78,7 @@ jobs:
       - name: Summarize actual maintenance scan outcomes
         if: ${{ !cancelled() && steps.published.outputs.found == 'true' }}
         continue-on-error: true
-        uses: tdesaules/github-actions/workflow/summarize-security@CATALOG_RELEASE_SHA
+        uses: tdesaules/github-actions/workflow/summarize-security@676d6f6308678ec465bf011eaadc82afc6b989ac
         with:
           subject: sha256:${{ steps.published.outputs.amd64_sha256 }}
           sbom-outcome: ${{ steps.sbom-amd64.outcome }}
@@ -91,7 +91,7 @@ jobs:
         id: sbom-arm64
         continue-on-error: true
         timeout-minutes: 10
-        uses: tdesaules/github-actions/security/new-sbom@CATALOG_RELEASE_SHA
+        uses: tdesaules/github-actions/security/new-sbom@676d6f6308678ec465bf011eaadc82afc6b989ac
         with:
           source: dir:.build/published/arm64
           format: spdx-json
@@ -101,7 +101,7 @@ jobs:
         id: scan-arm64
         continue-on-error: true
         timeout-minutes: 15
-        uses: tdesaules/github-actions/security/test-vulnerabilities@CATALOG_RELEASE_SHA
+        uses: tdesaules/github-actions/security/test-vulnerabilities@676d6f6308678ec465bf011eaadc82afc6b989ac
         with:
           sbom: .build/security/arm64/sbom.spdx.json
           fail-on: none
@@ -109,7 +109,7 @@ jobs:
       - name: Summarize actual maintenance scan outcomes
         if: ${{ !cancelled() && steps.published.outputs.found == 'true' }}
         continue-on-error: true
-        uses: tdesaules/github-actions/workflow/summarize-security@CATALOG_RELEASE_SHA
+        uses: tdesaules/github-actions/workflow/summarize-security@676d6f6308678ec465bf011eaadc82afc6b989ac
         with:
           subject: sha256:${{ steps.published.outputs.arm64_sha256 }}
           sbom-outcome: ${{ steps.sbom-arm64.outcome }}

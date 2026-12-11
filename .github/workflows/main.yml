@@ -1,13 +1,12 @@
-name: release
+name: main
 on:
   push:
-    tags: ['*']
-  workflow_dispatch:
+    branches: ['**']
 permissions:
   contents: read
 concurrency:
-  group: binary-release
-  cancel-in-progress: false
+  group: development-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   check:
     runs-on: ubuntu-24.04
@@ -34,13 +33,12 @@ jobs:
           persist-credentials: false
       - name: Select source-bound checks and release mode
         id: plan
-        uses: tdesaules/github-actions/workflow/plan-rust-release@CATALOG_RELEASE_SHA
+        uses: tdesaules/github-actions/workflow/plan-rust-release@676d6f6308678ec465bf011eaadc82afc6b989ac
         with:
           event: ${{ github.event_name }}
           ref: ${{ github.ref }}
           before: ${{ github.event.before }}
           source-sha: ${{ steps.checkout.outputs.commit }}
-          mode: ${{ github.event_name == 'workflow_dispatch' && 'prepare' || '' }}
           config: cliff.toml
           output: .build/plan.json
       - name: Retain execution plan
@@ -68,33 +66,33 @@ jobs:
           persist-credentials: false
       - name: Rust formatting and Clippy
         if: matrix.id == 'rust'
-        uses: tdesaules/github-actions/lint/rust@CATALOG_RELEASE_SHA
+        uses: tdesaules/github-actions/lint/rust@676d6f6308678ec465bf011eaadc82afc6b989ac
         with:
           directory: .
           output: .build/reports/lint/rust.json
       - name: GitHub workflow syntax
         if: matrix.id == 'actionlint'
-        uses: tdesaules/github-actions/lint/actionlint@CATALOG_RELEASE_SHA
+        uses: tdesaules/github-actions/lint/actionlint@676d6f6308678ec465bf011eaadc82afc6b989ac
         with:
           files: ${{ toJSON(matrix.files) }}
       - name: YAML syntax and duplicate keys
         if: matrix.id == 'yaml'
-        uses: tdesaules/github-actions/lint/yaml@CATALOG_RELEASE_SHA
+        uses: tdesaules/github-actions/lint/yaml@676d6f6308678ec465bf011eaadc82afc6b989ac
         with:
           files: ${{ toJSON(matrix.files) }}
       - name: TOML syntax
         if: matrix.id == 'toml'
-        uses: tdesaules/github-actions/lint/toml@CATALOG_RELEASE_SHA
+        uses: tdesaules/github-actions/lint/toml@676d6f6308678ec465bf011eaadc82afc6b989ac
         with:
           files: ${{ toJSON(matrix.files) }}
       - name: Markdown documentation
         if: matrix.id == 'markdownlint'
-        uses: tdesaules/github-actions/lint/markdownlint@CATALOG_RELEASE_SHA
+        uses: tdesaules/github-actions/lint/markdownlint@676d6f6308678ec465bf011eaadc82afc6b989ac
         with:
           files: ${{ toJSON(matrix.files) }}
       - name: Validate Renovate configuration
         if: matrix.id == 'renovate'
-        uses: tdesaules/github-actions/lint/renovate@CATALOG_RELEASE_SHA
+        uses: tdesaules/github-actions/lint/renovate@676d6f6308678ec465bf011eaadc82afc6b989ac
       - name: Retain Rust lint report
         if: ${{ always() && matrix.id == 'rust' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -123,7 +121,7 @@ jobs:
           ref: ${{ needs.check.outputs.source_sha }}
           persist-credentials: false
       - name: Compile native Cargo binary
-        uses: tdesaules/github-actions/workflow/new-rust-binary@CATALOG_RELEASE_SHA
+        uses: tdesaules/github-actions/workflow/new-rust-binary@676d6f6308678ec465bf011eaadc82afc6b989ac
         with:
           directory: ${{ matrix.directory }}
           source-sha: ${{ needs.check.outputs.source_sha }}
@@ -132,7 +130,7 @@ jobs:
           output: .build/binary/${{ matrix.arch }}
       - name: Package native binary and record checksum
         id: candidate
-        uses: tdesaules/github-actions/workflow/new-binary-archive@CATALOG_RELEASE_SHA
+        uses: tdesaules/github-actions/workflow/new-binary-archive@676d6f6308678ec465bf011eaadc82afc6b989ac
         with:
           directory: ${{ matrix.directory }}
           source-sha: ${{ needs.check.outputs.source_sha }}
@@ -171,7 +169,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ needs.check.outputs.mode == 'publish' && format('refs/tags/{0}', needs.check.outputs.version) || github.sha }}
+          ref: ${{ needs.check.outputs.source_sha }}
           fetch-depth: 0
           persist-credentials: false
       - name: Retrieve this run's candidate
@@ -180,43 +178,19 @@ jobs:
         with:
           name: candidate-${{ matrix.arch }}-${{ github.run_id }}-attempt-${{ github.run_attempt }}
           path: .build/candidate/${{ matrix.arch }}
-      - name: Verify tag provenance and retrieve immutable prepared artifacts
-        if: matrix.source == 'published'
-        id: released
-        uses: tdesaules/github-actions/workflow/read-binary-release@CATALOG_RELEASE_SHA
-        with:
-          tag: ${{ needs.check.outputs.version }}
-          repository: ${{ github.repository }}
-          token: ${{ github.token }}
-          output: .build/released
-      - name: Checkout the original binary source for tag qualification
-        if: matrix.source == 'published'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ needs.check.outputs.source_sha }}
-          path: .build/source
-          persist-credentials: false
-      - name: Test release-only workflow activation
-        if: matrix.arch == 'amd64'
-        uses: tdesaules/github-actions/check/test-python@CATALOG_RELEASE_SHA
-        with:
-          directory: ${{ matrix.source == 'published' && '.build/source' || '.' }}
-          tests-directory: .github/scripts
       - name: Run Cargo unit and integration suites
-        uses: tdesaules/github-actions/workflow/test-rust@CATALOG_RELEASE_SHA
+        uses: tdesaules/github-actions/workflow/test-rust@676d6f6308678ec465bf011eaadc82afc6b989ac
         with:
-          directory: ${{ matrix.source == 'published' && '.build/source' || '.' }}
+          directory: .
           output: .build/reports/cargo-${{ matrix.arch }}.json
       - name: Qualify extracted executable and graphical behavior
         id: qualify
-        uses: tdesaules/github-actions/workflow/test-rust-gtk@CATALOG_RELEASE_SHA
+        uses: tdesaules/github-actions/workflow/test-rust-gtk@676d6f6308678ec465bf011eaadc82afc6b989ac
         with:
-          directory: ${{ matrix.source == 'published' && '.build/source' || '.' }}
+          directory: .
           source: ${{ matrix.source }}
-          source-run-id: ${{ steps.released.outputs.run_id }}
-          source-run-attempt: ${{ steps.released.outputs.run_attempt }}
-          archive: ${{ format('{0}/niri-tonic-viewer-{1}-linux-{2}.tar.gz', matrix.source == 'published' && steps.released.outputs[format('{0}_directory', matrix.arch)] || format('.build/candidate/{0}', matrix.arch), needs.check.outputs.version, matrix.arch) }}
-          receipt: ${{ format('{0}/niri-tonic-viewer-{1}-linux-{2}.tar.gz.receipt.json', matrix.source == 'published' && steps.released.outputs[format('{0}_directory', matrix.arch)] || format('.build/candidate/{0}', matrix.arch), needs.check.outputs.version, matrix.arch) }}
+          archive: .build/candidate/${{ matrix.arch }}/niri-tonic-viewer-${{ needs.check.outputs.version }}-linux-${{ matrix.arch }}.tar.gz
+          receipt: .build/candidate/${{ matrix.arch }}/niri-tonic-viewer-${{ needs.check.outputs.version }}-linux-${{ matrix.arch }}.tar.gz.receipt.json
           source-sha: ${{ needs.check.outputs.source_sha }}
           version: ${{ needs.check.outputs.version }}
           arch: ${{ matrix.arch }}
@@ -237,7 +211,7 @@ jobs:
         id: sbom
         continue-on-error: true
         timeout-minutes: 10
-        uses: tdesaules/github-actions/security/new-sbom@CATALOG_RELEASE_SHA
+        uses: tdesaules/github-actions/security/new-sbom@676d6f6308678ec465bf011eaadc82afc6b989ac
         with:
           source: dir:${{ steps.qualify.outputs.extracted-root }}
           format: spdx-json
@@ -247,7 +221,7 @@ jobs:
         id: scan
         continue-on-error: true
         timeout-minutes: 15
-        uses: tdesaules/github-actions/security/test-vulnerabilities@CATALOG_RELEASE_SHA
+        uses: tdesaules/github-actions/security/test-vulnerabilities@676d6f6308678ec465bf011eaadc82afc6b989ac
         with:
           sbom: .build/security/${{ matrix.arch }}/sbom.spdx.json
           fail-on: none
@@ -255,7 +229,7 @@ jobs:
       - name: Summarize actual advisory outcomes
         if: ${{ !cancelled() && steps.qualify.outcome == 'success' }}
         continue-on-error: true
-        uses: tdesaules/github-actions/workflow/summarize-security@CATALOG_RELEASE_SHA
+        uses: tdesaules/github-actions/workflow/summarize-security@676d6f6308678ec465bf011eaadc82afc6b989ac
         with:
           subject: sha256:${{ steps.qualify.outputs.sha256 }}
           sbom-outcome: ${{ steps.sbom.outcome }}
@@ -285,63 +259,3 @@ jobs:
           if-no-files-found: warn
           overwrite: true
           retention-days: 90
-
-  release:
-    needs: [check, lint, build, test]
-    if: >-
-      ${{ !cancelled() && needs.check.result == 'success' && needs.check.outputs.has_release == 'true' &&
-      (needs.check.outputs.mode == 'prepare' || needs.check.outputs.mode == 'publish') &&
-      ((needs.check.outputs.has_lint == 'true' && needs.lint.result == 'success') ||
-       (needs.check.outputs.has_lint == 'false' && needs.lint.result == 'skipped')) &&
-      ((needs.check.outputs.has_images == 'true' && needs.build.result == 'success') ||
-       (needs.check.outputs.has_images == 'false' && needs.build.result == 'skipped')) &&
-      ((needs.check.outputs.has_tests == 'true' && needs.test.result == 'success') ||
-       (needs.check.outputs.has_tests == 'false' && needs.test.result == 'skipped')) }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    permissions:
-      contents: write
-      actions: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ needs.check.outputs.mode == 'publish' && format('refs/tags/{0}', needs.check.outputs.version) || github.sha }}
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Download source-bound execution plan
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: ${{ needs.check.outputs.plan_artifact }}
-          path: .build
-      - name: Download this run's complete qualified set
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          pattern: qualified-*-${{ github.run_id }}-attempt-${{ github.run_attempt }}
-          path: .build/qualified
-      - name: Create release App token
-        if: needs.check.outputs.mode == 'prepare'
-        id: app-token
-        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349
-        with:
-          app-id: ${{ vars.BOT_APP_ID }}
-          private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ${{ github.event.repository.name }}
-      - name: Prepare metadata and annotated tag from qualified artifacts
-        if: needs.check.outputs.mode == 'prepare'
-        uses: tdesaules/github-actions/workflow/prepare-binary-release@CATALOG_RELEASE_SHA
-        with:
-          repository: ${{ github.repository }}
-          source-sha: ${{ needs.check.outputs.source_sha }}
-          plan: .build/plan.json
-          qualified-directory: .build/qualified
-          config: cliff.toml
-          token: ${{ steps.app-token.outputs.token }}
-      - name: Publish the tag's exact binaries and checksums
-        if: needs.check.outputs.mode == 'publish'
-        uses: tdesaules/github-actions/workflow/publish-binary-release@CATALOG_RELEASE_SHA
-        with:
-          repository: ${{ github.repository }}
-          tag: ${{ needs.check.outputs.version }}
-          qualified-directory: .build/qualified
-          token: ${{ github.token }}
