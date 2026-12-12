@@ -34,7 +34,7 @@ jobs:
           persist-credentials: false
       - name: Select source-bound checks and release mode
         id: plan
-        uses: tdesaules/github-actions/workflow/plan-rust-release@676d6f6308678ec465bf011eaadc82afc6b989ac
+        uses: tdesaules/github-actions/workflow/plan-rust-release@b79a6ef4833fdde282f03b0ff53c45ffada0da65
         with:
           event: ${{ github.event_name }}
           ref: ${{ github.ref }}
@@ -68,33 +68,33 @@ jobs:
           persist-credentials: false
       - name: Rust formatting and Clippy
         if: matrix.id == 'rust'
-        uses: tdesaules/github-actions/lint/rust@676d6f6308678ec465bf011eaadc82afc6b989ac
+        uses: tdesaules/github-actions/lint/rust@b79a6ef4833fdde282f03b0ff53c45ffada0da65
         with:
           directory: .
           output: .build/reports/lint/rust.json
       - name: GitHub workflow syntax
         if: matrix.id == 'actionlint'
-        uses: tdesaules/github-actions/lint/actionlint@676d6f6308678ec465bf011eaadc82afc6b989ac
+        uses: tdesaules/github-actions/lint/actionlint@b79a6ef4833fdde282f03b0ff53c45ffada0da65
         with:
           files: ${{ toJSON(matrix.files) }}
       - name: YAML syntax and duplicate keys
         if: matrix.id == 'yaml'
-        uses: tdesaules/github-actions/lint/yaml@676d6f6308678ec465bf011eaadc82afc6b989ac
+        uses: tdesaules/github-actions/lint/yaml@b79a6ef4833fdde282f03b0ff53c45ffada0da65
         with:
           files: ${{ toJSON(matrix.files) }}
       - name: TOML syntax
         if: matrix.id == 'toml'
-        uses: tdesaules/github-actions/lint/toml@676d6f6308678ec465bf011eaadc82afc6b989ac
+        uses: tdesaules/github-actions/lint/toml@b79a6ef4833fdde282f03b0ff53c45ffada0da65
         with:
           files: ${{ toJSON(matrix.files) }}
       - name: Markdown documentation
         if: matrix.id == 'markdownlint'
-        uses: tdesaules/github-actions/lint/markdownlint@676d6f6308678ec465bf011eaadc82afc6b989ac
+        uses: tdesaules/github-actions/lint/markdownlint@b79a6ef4833fdde282f03b0ff53c45ffada0da65
         with:
           files: ${{ toJSON(matrix.files) }}
       - name: Validate Renovate configuration
         if: matrix.id == 'renovate'
-        uses: tdesaules/github-actions/lint/renovate@676d6f6308678ec465bf011eaadc82afc6b989ac
+        uses: tdesaules/github-actions/lint/renovate@b79a6ef4833fdde282f03b0ff53c45ffada0da65
       - name: Retain Rust lint report
         if: ${{ always() && matrix.id == 'rust' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -123,7 +123,7 @@ jobs:
           ref: ${{ needs.check.outputs.source_sha }}
           persist-credentials: false
       - name: Compile native Cargo binary
-        uses: tdesaules/github-actions/workflow/new-rust-binary@676d6f6308678ec465bf011eaadc82afc6b989ac
+        uses: tdesaules/github-actions/workflow/new-rust-binary@b79a6ef4833fdde282f03b0ff53c45ffada0da65
         with:
           directory: ${{ matrix.directory }}
           source-sha: ${{ needs.check.outputs.source_sha }}
@@ -132,7 +132,7 @@ jobs:
           output: .build/binary/${{ matrix.arch }}
       - name: Package native binary and record checksum
         id: candidate
-        uses: tdesaules/github-actions/workflow/new-binary-archive@676d6f6308678ec465bf011eaadc82afc6b989ac
+        uses: tdesaules/github-actions/workflow/new-binary-archive@b79a6ef4833fdde282f03b0ff53c45ffada0da65
         with:
           directory: ${{ matrix.directory }}
           source-sha: ${{ needs.check.outputs.source_sha }}
@@ -183,7 +183,7 @@ jobs:
       - name: Verify tag provenance and retrieve immutable prepared artifacts
         if: matrix.source == 'published'
         id: released
-        uses: tdesaules/github-actions/workflow/read-binary-release@676d6f6308678ec465bf011eaadc82afc6b989ac
+        uses: tdesaules/github-actions/workflow/read-binary-release@b79a6ef4833fdde282f03b0ff53c45ffada0da65
         with:
           tag: ${{ needs.check.outputs.version }}
           repository: ${{ github.repository }}
@@ -197,13 +197,13 @@ jobs:
           path: .build/source
           persist-credentials: false
       - name: Run Cargo unit and integration suites
-        uses: tdesaules/github-actions/workflow/test-rust@676d6f6308678ec465bf011eaadc82afc6b989ac
+        uses: tdesaules/github-actions/workflow/test-rust@b79a6ef4833fdde282f03b0ff53c45ffada0da65
         with:
           directory: ${{ matrix.source == 'published' && '.build/source' || '.' }}
           output: .build/reports/cargo-${{ matrix.arch }}.json
       - name: Qualify extracted executable and graphical behavior
         id: qualify
-        uses: tdesaules/github-actions/workflow/test-rust-gtk@676d6f6308678ec465bf011eaadc82afc6b989ac
+        uses: tdesaules/github-actions/workflow/test-rust-gtk@b79a6ef4833fdde282f03b0ff53c45ffada0da65
         with:
           directory: ${{ matrix.source == 'published' && '.build/source' || '.' }}
           source: ${{ matrix.source }}
@@ -231,7 +231,7 @@ jobs:
         id: sbom
         continue-on-error: true
         timeout-minutes: 10
-        uses: tdesaules/github-actions/security/new-sbom@676d6f6308678ec465bf011eaadc82afc6b989ac
+        uses: tdesaules/github-actions/security/new-sbom@b79a6ef4833fdde282f03b0ff53c45ffada0da65
         with:
           source: dir:${{ steps.qualify.outputs.extracted-root }}
           format: spdx-json
@@ -241,7 +241,7 @@ jobs:
         id: scan
         continue-on-error: true
         timeout-minutes: 15
-        uses: tdesaules/github-actions/security/test-vulnerabilities@676d6f6308678ec465bf011eaadc82afc6b989ac
+        uses: tdesaules/github-actions/security/test-vulnerabilities@b79a6ef4833fdde282f03b0ff53c45ffada0da65
         with:
           sbom: .build/security/${{ matrix.arch }}/sbom.spdx.json
           fail-on: none
@@ -249,7 +249,7 @@ jobs:
       - name: Summarize actual advisory outcomes
         if: ${{ !cancelled() && steps.qualify.outcome == 'success' }}
         continue-on-error: true
-        uses: tdesaules/github-actions/workflow/summarize-security@676d6f6308678ec465bf011eaadc82afc6b989ac
+        uses: tdesaules/github-actions/workflow/summarize-security@b79a6ef4833fdde282f03b0ff53c45ffada0da65
         with:
           subject: sha256:${{ steps.qualify.outputs.sha256 }}
           sbom-outcome: ${{ steps.sbom.outcome }}
@@ -323,7 +323,7 @@ jobs:
           repositories: ${{ github.event.repository.name }}
       - name: Prepare metadata and annotated tag from qualified artifacts
         if: needs.check.outputs.mode == 'prepare'
-        uses: tdesaules/github-actions/workflow/prepare-binary-release@676d6f6308678ec465bf011eaadc82afc6b989ac
+        uses: tdesaules/github-actions/workflow/prepare-binary-release@b79a6ef4833fdde282f03b0ff53c45ffada0da65
         with:
           repository: ${{ github.repository }}
           source-sha: ${{ needs.check.outputs.source_sha }}
@@ -333,7 +333,7 @@ jobs:
           token: ${{ steps.app-token.outputs.token }}
       - name: Publish the tag's exact binaries and checksums
         if: needs.check.outputs.mode == 'publish'
-        uses: tdesaules/github-actions/workflow/publish-binary-release@676d6f6308678ec465bf011eaadc82afc6b989ac
+        uses: tdesaules/github-actions/workflow/publish-binary-release@b79a6ef4833fdde282f03b0ff53c45ffada0da65
         with:
           repository: ${{ github.repository }}
           tag: ${{ needs.check.outputs.version }}
