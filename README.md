@@ -1,4 +1,4 @@
-# Niri Tonic Viewer
+# Niri Tonic Viewers
 
 Visionneuse GTK4 pour le bureau Niri. L’aperçu occupe les deux tiers de la fenêtre ; l’inspecteur, le tiers droit. Le thème Nord, les polices Dank Material Shell et les panneaux arrondis reprennent les conventions de `niri-tonic-files`.
 
@@ -37,7 +37,7 @@ Avec [Task](https://taskfile.dev/) v3, `task check` lance les vérifications et 
 Le test graphique facultatif s’exécute dans une session GTK avec `cargo test --locked --test window -- --ignored`. Il vérifie l’ouverture des documents et des images, le zoom, l’inspecteur et les proportions réelles des panneaux. Pour vérifier le développement du DNG de test avec LibRaw, lancer `cargo test --locked --test viewers develops_a_camera_raw -- --ignored`.
 Le test de sélection à la souris utilise un écran X11 isolé et `xdotool` : `GDK_BACKEND=x11 xvfb-run -a cargo test --locked --test drag -- --ignored`.
 
-Sans argument, ouvrir un fichier avec **Ctrl+O**. **Ctrl+W** ou **Échap** ferme la fenêtre. Plusieurs chemins en argument ouvrent plusieurs fenêtres. Après installation, la visionneuse est disponible dans « Ouvrir avec » pour les types de fichiers pris en charge. Pour la choisir explicitement dans `niri-tonic-files`, ajouter par exemple `pdf: ["niri-tonic-viewer"]` sous `associations.extensions` dans sa configuration et placer le binaire dans le `PATH`.
+Sans argument, ouvrir un fichier avec **Ctrl+O**. **Ctrl+W** ou **Échap** ferme la fenêtre. Plusieurs chemins en argument ouvrent plusieurs fenêtres. Après installation, la visionneuse est disponible dans « Ouvrir avec » pour les types de fichiers pris en charge. Pour la choisir explicitement dans `niri-tonic-files`, ajouter par exemple `pdf: ["niri-tonic-viewers"]` sous `associations.extensions` dans sa configuration et placer le binaire dans le `PATH`.
 
 Dans un Markdown, **View Source** (clic droit) ou **Ctrl+S** bascule entre le rendu et le Markdown source en lecture seule. La croix de la vue source revient au rendu. **Ctrl+A** sélectionne tout le document (une seconde pression désélectionne) ; **Ctrl+C** copie le Markdown original correspondant à la sélection, y compris si elle traverse un tableau.
 
@@ -52,7 +52,7 @@ Faire glisser la souris sur les mots pour les sélectionner, puis **Ctrl+C** pou
 
 ## Configuration et extensions
 
-La configuration est facultative : copier `config.example.yaml` vers `$XDG_CONFIG_HOME/niri-tonic-viewer/config.yaml` (par défaut `~/.config/niri-tonic-viewer/config.yaml`). Les thèmes YAML de version 1 de Files sont compatibles avec `appearance.theme`. Les lecteurs intégrés fonctionnent sans configuration.
+La configuration est facultative : copier `config.example.yaml` vers `$XDG_CONFIG_HOME/niri-tonic-viewers/config.yaml` (par défaut `~/.config/niri-tonic-viewers/config.yaml`). Les thèmes YAML de version 1 de Files sont compatibles avec `appearance.theme`. Les lecteurs intégrés fonctionnent sans configuration.
 
 Voir [Ajouter un lecteur](docs/extensions.md) pour brancher un exécutable sans recompiler ou développer un module Rust intégré.
 

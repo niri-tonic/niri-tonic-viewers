@@ -49,7 +49,7 @@ pub fn load() -> Result<(Paths, Config), String> {
             .or_else(|| env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
             .ok_or("HOME or XDG_CONFIG_HOME required")?,
     };
-    let path = paths.config_home.join("niri-tonic-viewer/config.yaml");
+    let path = paths.config_home.join("niri-tonic-viewers/config.yaml");
     let config = match fs::read_to_string(&path) {
         Ok(text) => {
             serde_yaml_ng::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?

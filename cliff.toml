@@ -21,7 +21,7 @@ body = """
 {%- endif -%}
 {%- endfor -%}
 {%- if version -%}
-{{ "\n\n" }}[{{ version }}]: https://github.com/niri-tonic/niri-tonic-viewer/
+{{ "\n\n" }}[{{ version }}]: https://github.com/niri-tonic/niri-tonic-viewers/
 {%- if previous.version -%}
 compare/{{ previous.version }}...{{ version }}{{ "\n" }}
 {%- else -%}

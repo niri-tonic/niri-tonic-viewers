@@ -1,5 +1,5 @@
 use gtk::{gdk, gio, glib, prelude::*};
-use niri_tonic_viewer::{
+use niri_tonic_viewers::{
     config,
     theme::{Theme, detect_fonts},
     ui,
@@ -11,7 +11,7 @@ fn main() -> glib::ExitCode {
     match run() {
         Ok(code) => code,
         Err(e) => {
-            eprintln!("niri-tonic-viewer: {e}");
+            eprintln!("niri-tonic-viewers: {e}");
             glib::ExitCode::FAILURE
         }
     }
@@ -35,7 +35,7 @@ fn run() -> Result<glib::ExitCode, String> {
         return smoke(registry);
     }
     let app = gtk::Application::builder()
-        .application_id("io.github.tdesaules.NiriTonicViewer")
+        .application_id("io.github.tdesaules.NiriTonicViewers")
         .flags(gio::ApplicationFlags::HANDLES_OPEN)
         .build();
     app.connect_startup(move |app| {
@@ -67,7 +67,7 @@ fn smoke(registry: Rc<Registry>) -> Result<glib::ExitCode, String> {
         .parent()
         .and_then(|p| p.parent())
         .ok_or("missing install prefix")?
-        .join("share/doc/niri-tonic-viewer/README.md");
+        .join("share/doc/niri-tonic-viewers/README.md");
     gtk::init().map_err(|e| e.to_string())?;
     let app = gtk::Application::builder()
         .flags(gio::ApplicationFlags::NON_UNIQUE)

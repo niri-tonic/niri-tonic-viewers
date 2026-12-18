@@ -189,8 +189,8 @@ jobs:
         with:
           directory: .
           source: ${{ matrix.source }}
-          archive: .build/candidate/${{ matrix.arch }}/niri-tonic-viewer-${{ needs.check.outputs.version }}-linux-${{ matrix.arch }}.tar.gz
-          receipt: .build/candidate/${{ matrix.arch }}/niri-tonic-viewer-${{ needs.check.outputs.version }}-linux-${{ matrix.arch }}.tar.gz.receipt.json
+          archive: .build/candidate/${{ matrix.arch }}/niri-tonic-viewers-${{ needs.check.outputs.version }}-linux-${{ matrix.arch }}.tar.gz
+          receipt: .build/candidate/${{ matrix.arch }}/niri-tonic-viewers-${{ needs.check.outputs.version }}-linux-${{ matrix.arch }}.tar.gz.receipt.json
           source-sha: ${{ needs.check.outputs.source_sha }}
           version: ${{ needs.check.outputs.version }}
           arch: ${{ matrix.arch }}

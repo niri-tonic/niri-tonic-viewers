@@ -209,8 +209,8 @@ jobs:
           source: ${{ matrix.source }}
           source-run-id: ${{ steps.released.outputs.run_id }}
           source-run-attempt: ${{ steps.released.outputs.run_attempt }}
-          archive: ${{ format('{0}/niri-tonic-viewer-{1}-linux-{2}.tar.gz', matrix.source == 'published' && steps.released.outputs[format('{0}_directory', matrix.arch)] || format('.build/candidate/{0}', matrix.arch), needs.check.outputs.version, matrix.arch) }}
-          receipt: ${{ format('{0}/niri-tonic-viewer-{1}-linux-{2}.tar.gz.receipt.json', matrix.source == 'published' && steps.released.outputs[format('{0}_directory', matrix.arch)] || format('.build/candidate/{0}', matrix.arch), needs.check.outputs.version, matrix.arch) }}
+          archive: ${{ format('{0}/niri-tonic-viewers-{1}-linux-{2}.tar.gz', matrix.source == 'published' && steps.released.outputs[format('{0}_directory', matrix.arch)] || format('.build/candidate/{0}', matrix.arch), needs.check.outputs.version, matrix.arch) }}
+          receipt: ${{ format('{0}/niri-tonic-viewers-{1}-linux-{2}.tar.gz.receipt.json', matrix.source == 'published' && steps.released.outputs[format('{0}_directory', matrix.arch)] || format('.build/candidate/{0}', matrix.arch), needs.check.outputs.version, matrix.arch) }}
           source-sha: ${{ needs.check.outputs.source_sha }}
           version: ${{ needs.check.outputs.version }}
           arch: ${{ matrix.arch }}

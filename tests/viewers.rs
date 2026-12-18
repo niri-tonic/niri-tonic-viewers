@@ -1,5 +1,5 @@
 use gtk::{pango, prelude::*};
-use niri_tonic_viewer::{
+use niri_tonic_viewers::{
     config::External,
     viewers::{Preview, Registry, markdown},
 };
@@ -311,7 +311,7 @@ fn pdf_loads_the_requested_page() {
 
 #[test]
 fn pdf_text_positions_follow_crop_and_rotation() {
-    let doc = niri_tonic_viewer::viewers::pdf::open(Path::new("tests/fixtures/text.pdf")).unwrap();
+    let doc = niri_tonic_viewers::viewers::pdf::open(Path::new("tests/fixtures/text.pdf")).unwrap();
     assert!(!doc.details.iter().any(|(key, _)| key == "Title"));
     let Preview::Pages(book) = doc.preview else {
         panic!("expected PDF");

@@ -1,5 +1,5 @@
 use gtk::{gio, glib, prelude::*};
-use niri_tonic_viewer::{ui, viewers::Registry};
+use niri_tonic_viewers::{ui, viewers::Registry};
 use std::{
     rc::Rc,
     time::{Duration, Instant},
@@ -22,7 +22,7 @@ fn windows_show_preview_and_file_details() {
     verify_markdown_block_spacing();
     let style = gtk::CssProvider::new();
     style.load_from_string(
-        &niri_tonic_viewer::theme::Theme::load("nord")
+        &niri_tonic_viewers::theme::Theme::load("nord")
             .unwrap()
             .css(&Default::default()),
     );
@@ -233,7 +233,7 @@ fn windows_show_preview_and_file_details() {
                                 .y();
                             assert_eq!(
                                 (list_top - quote_box.y() - quote_box.height()).round() as i32,
-                                niri_tonic_viewer::viewers::markdown::BLOCK_GAP
+                                niri_tonic_viewers::viewers::markdown::BLOCK_GAP
                             );
                             let bottom = rows.last().unwrap().compute_bounds(area).unwrap();
                             let y = notes
@@ -245,7 +245,7 @@ fn windows_show_preview_and_file_details() {
                                 .y();
                             assert_eq!(
                                 (y - bottom.y() - bottom.height()).round() as i32,
-                                niri_tonic_viewer::viewers::markdown::BLOCK_GAP,
+                                niri_tonic_viewers::viewers::markdown::BLOCK_GAP,
                                 "Gap between the table and Notes"
                             );
                             assert!(
@@ -569,7 +569,7 @@ fn verify_pdf(win: &gtk::Window, children: &[gtk::Widget]) {
 }
 
 fn verify_markdown_block_spacing() {
-    use niri_tonic_viewer::viewers::markdown::{BLOCK_GAP, LIST_ITEM_GAP, render};
+    use niri_tonic_viewers::viewers::markdown::{BLOCK_GAP, LIST_ITEM_GAP, render};
     let doc = render("# Grand\n\n###### Petit\n\nTexte\n\n- Un\n- Deux\n\nParagraphe");
     let label = gtk::Label::new(None);
     label.set_markup(&doc.markup);

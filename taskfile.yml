@@ -3,7 +3,7 @@ version: '3'
 env:
   CARGO_BIN: '{{default "cargo" .CARGO}}'
   INSTALL_ROOT: '{{default "" .DESTDIR}}{{default (joinPath .HOME ".local") .PREFIX}}'
-  APP_ID: io.github.tdesaules.NiriTonicViewer
+  APP_ID: io.github.tdesaules.NiriTonicViewers
 
 tasks:
   build:
@@ -23,7 +23,7 @@ tasks:
     desc: Installer le binaire et son intégration au bureau
     deps: [build]
     cmds:
-      - install -Dm755 target/release/niri-tonic-viewer "$INSTALL_ROOT/bin/niri-tonic-viewer"
+      - install -Dm755 target/release/niri-tonic-viewers "$INSTALL_ROOT/bin/niri-tonic-viewers"
       - install -Dm644 "data/$APP_ID.desktop" "$INSTALL_ROOT/share/applications/$APP_ID.desktop"
       - install -Dm644 "data/$APP_ID.svg" "$INSTALL_ROOT/share/icons/hicolor/scalable/apps/$APP_ID.svg"
       - task: desktop-database
@@ -31,7 +31,7 @@ tasks:
   uninstall:
     desc: Désinstaller le binaire et son intégration au bureau
     cmds:
-      - rm -f "$INSTALL_ROOT/bin/niri-tonic-viewer" "$INSTALL_ROOT/share/applications/$APP_ID.desktop" "$INSTALL_ROOT/share/icons/hicolor/scalable/apps/$APP_ID.svg"
+      - rm -f "$INSTALL_ROOT/bin/niri-tonic-viewers" "$INSTALL_ROOT/share/applications/$APP_ID.desktop" "$INSTALL_ROOT/share/icons/hicolor/scalable/apps/$APP_ID.svg"
       - task: desktop-database
 
   desktop-database:

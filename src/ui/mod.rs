@@ -211,7 +211,7 @@ pub fn set_accelerators(app: &gtk::Application) {
 pub fn window(app: &gtk::Application, registry: Rc<Registry>, initial: Option<gio::File>) {
     let window = gtk::ApplicationWindow::builder()
         .application(app)
-        .title("Niri Tonic Viewer")
+        .title("Niri Tonic Viewers")
         .default_width(1120)
         .default_height(720)
         .width_request(420)
@@ -219,7 +219,7 @@ pub fn window(app: &gtk::Application, registry: Rc<Registry>, initial: Option<gi
         .decorated(false)
         .build();
     let heading = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    let title = label("Niri Tonic Viewer", "path");
+    let title = label("Niri Tonic Viewers", "path");
     title.set_wrap(false);
     title.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
     title.set_hexpand(true);

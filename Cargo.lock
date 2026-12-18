@@ -889,7 +889,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "niri-tonic-viewer"
+name = "niri-tonic-viewers"
 version = "1.0.0"
 dependencies = [
  "flate2",

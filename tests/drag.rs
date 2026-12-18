@@ -1,6 +1,6 @@
 //! Run on a private X11 display with xdotool on PATH.
 use gtk::{gio, glib, graphene, pango, prelude::*};
-use niri_tonic_viewer::{ui, viewers::Registry};
+use niri_tonic_viewers::{ui, viewers::Registry};
 use std::{
     process::Command,
     rc::Rc,
@@ -28,7 +28,7 @@ async fn input(args: &[&str]) {
     let args: Vec<String> = args.iter().map(|s| s.to_string()).collect();
     gio::spawn_blocking(move || {
         let output = Command::new("xdotool")
-            .args(["search", "--onlyvisible", "--name", "^Niri Tonic Viewer$"])
+            .args(["search", "--onlyvisible", "--name", "^Niri Tonic Viewers$"])
             .args(args)
             .output()
             .unwrap();
@@ -48,7 +48,7 @@ fn pointer_selection_copies_markdown_across_table_cells() {
     gtk::init().unwrap();
     let style = gtk::CssProvider::new();
     style.load_from_string(
-        &niri_tonic_viewer::theme::Theme::load("nord")
+        &niri_tonic_viewers::theme::Theme::load("nord")
             .unwrap()
             .css(&Default::default()),
     );

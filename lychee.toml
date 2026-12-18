@@ -4,5 +4,5 @@ max_retries = 2
 exclude_all_private = true
 exclude = [
   '^file:',
-  '^https://github.com/niri-tonic/niri-tonic-viewer/(compare|releases/tag)/',
+  '^https://github.com/niri-tonic/niri-tonic-viewers/(compare|releases/tag)/',
 ]

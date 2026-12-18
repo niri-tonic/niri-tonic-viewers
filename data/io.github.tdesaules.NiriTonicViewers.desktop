@@ -1,11 +1,11 @@
 [Desktop Entry]
 Type=Application
-Name=Niri Tonic Viewer
+Name=Niri Tonic Viewers
 GenericName=Document Viewer
 Comment=Preview documents and inspect their properties
-Exec=niri-tonic-viewer %F
-TryExec=niri-tonic-viewer
-Icon=io.github.tdesaules.NiriTonicViewer
+Exec=niri-tonic-viewers %F
+TryExec=niri-tonic-viewers
+Icon=io.github.tdesaules.NiriTonicViewers
 Terminal=false
 Categories=Office;Viewer;
 MimeType=application/pdf;text/markdown;image/png;image/svg+xml;image/svg+xml-compressed;image/avif;image/heif;image/heic;image/jpeg;image/gif;image/tiff;image/bmp;image/webp;image/x-portable-anymap;image/x-portable-bitmap;image/x-portable-graymap;image/x-portable-pixmap;image/x-dcraw;image/x-adobe-dng;image/x-canon-cr2;image/x-canon-cr3;image/x-canon-crw;image/x-nikon-nef;image/x-nikon-nrw;image/x-sony-arw;image/x-sony-sr2;image/x-sony-srf;image/x-fuji-raf;image/x-panasonic-rw;image/x-panasonic-rw2;image/x-olympus-orf;image/x-pentax-pef;image/x-samsung-srw;
