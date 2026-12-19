@@ -4,6 +4,14 @@ All notable changes are documented here using Keep a Changelog and Semantic Vers
 
 ## Unreleased
 
+## [2.0.0] - 2026-12-19
+
+### Fixed
+
+- **Breaking:** Align the application name with niri-tonic-viewers: invoke niri-tonic-viewers instead of niri-tonic-viewer, rename the XDG configuration directory accordingly and update desktop associations to io.github.tdesaules.NiriTonicViewers.desktop.
+
+[2.0.0]: https://github.com/niri-tonic/niri-tonic-viewers/compare/1.0.0...2.0.0
+
 ## [1.0.0] - 2026-12-12
 
 ### Added
@@ -48,4 +56,4 @@ All notable changes are documented here using Keep a Changelog and Semantic Vers
 - Restore native GTK link tooltip timing
 - Check out the viewer using its native Git object format
 
-[1.0.0]: https://github.com/niri-tonic/niri-tonic-viewer/releases/tag/1.0.0
+[1.0.0]: https://github.com/niri-tonic/niri-tonic-viewers/releases/tag/1.0.0
